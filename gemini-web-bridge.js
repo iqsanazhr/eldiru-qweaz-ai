@@ -288,12 +288,16 @@
   function countAttachedFileChips() {
     const selectors = [
       'uploader-file-preview',
+      'file-preview',
+      'file-preview-chip',
       '.file-preview-container',
+      '.xap-file-preview',
       '[data-test-id*="file-preview" i]',
       '[data-test-id*="attachment" i]',
       '.attachment-chip',
       '.uploaded-file',
-      'file-preview-chip'
+      'input-area-v2 button[aria-label*="Hapus" i]',
+      'input-area-v2 button[aria-label*="Remove" i]'
     ];
     let count = 0;
     for (const sel of selectors) {
@@ -306,7 +310,56 @@
     return count;
   }
 
-  async function attachFilesToGeminiWeb(attachments, editor) {
+  function isAttachmentUploading() {
+    const selectors = [
+      'uploader-file-preview mat-progress-spinner',
+      'uploader-file-preview mat-progress-bar',
+      'file-preview mat-progress-spinner',
+      'file-preview mat-progress-bar',
+      'input-area-v2 mat-progress-spinner',
+      'input-area-v2 mat-progress-bar',
+      'input-area-v2 [role="progressbar"]',
+      '.file-preview-container .loading-spinner',
+      '[aria-label*="Uploading" i]',
+      '[aria-label*="Mengunggah" i]'
+    ];
+    for (const sel of selectors) {
+      try {
+        const el = document.querySelector(sel);
+        if (el && isVisible(el)) return true;
+      } catch (_) {
+        // Ignore
+      }
+    }
+    return false;
+  }
+
+  function findFileInputDeep(root = document) {
+    const direct = root.querySelector?.('input[type="file"]');
+    if (direct) return direct;
+    const all = root.querySelectorAll ? Array.from(root.querySelectorAll('*')) : [];
+    for (const el of all) {
+      if (el.shadowRoot) {
+        const found = findFileInputDeep(el.shadowRoot);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  async function waitForChipMount(beforeChips, waitMs = 2500) {
+    const deadline = Date.now() + waitMs;
+    while (Date.now() < deadline) {
+      if (abortRequested) throw new Error('Proses Gemini Web dibatalkan.');
+      if (countAttachedFileChips() > beforeChips || isAttachmentUploading()) {
+        return true;
+      }
+      await sleep(150);
+    }
+    return false;
+  }
+
+  async function attachFilesToGeminiWeb(attachments, editor, solveId) {
     if (!Array.isArray(attachments) || attachments.length === 0) return;
 
     const files = attachments
@@ -320,30 +373,23 @@
       dt.items.add(file);
     }
 
-    let triggered = false;
-    const fileInput = document.querySelector('input[type="file"]');
+    let mounted = false;
+
+    // Strategy 1: Existing hidden <input type="file"> (including shadow DOM)
+    const fileInput = findFileInputDeep(document);
     if (fileInput) {
       try {
         fileInput.files = dt.files;
         fileInput.dispatchEvent(new Event('input', { bubbles: true }));
         fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-        triggered = true;
+        mounted = await waitForChipMount(beforeChips, 2200);
       } catch (_) {
-        triggered = false;
+        mounted = false;
       }
     }
 
-    if (triggered) {
-      await sleep(900);
-    }
-
-    // If file input wasn't present or didn't mount chips yet, dispatch paste + drop with DataTransfer
-    if (!triggered || countAttachedFileChips() <= beforeChips) {
-      const target =
-        editor?.closest?.('rich-textarea, .input-area-container, .text-input-field') ||
-        editor ||
-        document.body;
-
+    // Strategy 2: Paste ClipboardEvent with DataTransfer onto editor
+    if (!mounted) {
       try {
         editor?.focus?.();
         const pasteEvt = new ClipboardEvent('paste', {
@@ -351,14 +397,29 @@
           cancelable: true,
           clipboardData: dt
         });
-        (editor || target).dispatchEvent(pasteEvt);
+        (editor || document.body).dispatchEvent(pasteEvt);
+        mounted = await waitForChipMount(beforeChips, 1800);
       } catch (_) {
-        // ClipboardEvent constructor with clipboardData may not be allowed in all builds
+        mounted = false;
       }
+    }
 
-      await sleep(700);
+    // Strategy 3: Drag & Drop events across Gemini Web dropzone containers
+    if (!mounted) {
+      const dropTargets = [
+        document.querySelector('uploader'),
+        document.querySelector('input-area-v2'),
+        document.querySelector('.input-area-container'),
+        document.querySelector('chat-window'),
+        editor?.closest?.('rich-textarea'),
+        editor,
+        document.body
+      ].filter(Boolean);
 
-      if (countAttachedFileChips() <= beforeChips) {
+      const seenTargets = new Set();
+      for (const target of dropTargets) {
+        if (seenTargets.has(target)) continue;
+        seenTargets.add(target);
         for (const evtType of ['dragenter', 'dragover', 'drop']) {
           try {
             const dragEvt = new DragEvent(evtType, {
@@ -371,28 +432,34 @@
             // Ignore DragEvent constructor restrictions
           }
         }
+        mounted = await waitForChipMount(beforeChips, 1600);
+        if (mounted) break;
       }
     }
 
-    // Wait briefly for Gemini Web to finish uploading attached files before sending
-    const uploadDeadline = Date.now() + 18000;
-    await sleep(900);
-    while (Date.now() < uploadDeadline) {
-      if (abortRequested) throw new Error('Proses Gemini Web dibatalkan.');
-      const uploading = Boolean(
-        document.querySelector(
-          'uploader-file-preview mat-progress-spinner, .file-preview-container .loading-spinner, [aria-label*="Uploading" i], [aria-label*="Mengunggah" i]'
-        )
-      );
-      if (!uploading) break;
-      await sleep(300);
+    // Wait up to 35 seconds for Gemini Web to finish uploading attached files before sending
+    if (mounted) {
+      showBadge(`Qweaz: Mengunggah ${files.length} file ke Gemini Web...`, '#eab308');
+      if (solveId) {
+        sendProgress(solveId, `Mengunggah ${files.length} file materi ke Gemini Web...`);
+      }
+      const uploadDeadline = Date.now() + 35000;
+      await sleep(1000);
+      while (Date.now() < uploadDeadline) {
+        if (abortRequested) throw new Error('Proses Gemini Web dibatalkan.');
+        if (!isAttachmentUploading()) {
+          await sleep(600);
+          if (!isAttachmentUploading()) break;
+        }
+        await sleep(300);
+      }
     }
   }
 
-  async function submitPromptToGeminiWeb(promptText, attachments = []) {
+  async function submitPromptToGeminiWeb(promptText, attachments = [], solveId = null) {
     const editor = await waitForEditor(15000);
     if (Array.isArray(attachments) && attachments.length > 0) {
-      await attachFilesToGeminiWeb(attachments, editor);
+      await attachFilesToGeminiWeb(attachments, editor, solveId);
     }
     editor.focus();
 
@@ -498,7 +565,7 @@
       const attNote = attachments.length > 0 ? ` (+ ${attachments.length} file materi)` : '';
       showBadge(`Qweaz: Mengirim soal${attNote}...`, '#eab308');
       sendProgress(solveId, `Mengirim prompt soal${attNote} ke Gemini Web...`);
-      await submitPromptToGeminiWeb(prompt, attachments);
+      await submitPromptToGeminiWeb(prompt, attachments, solveId);
 
       const totalStart = Date.now();
       let targetEl = null;
