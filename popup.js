@@ -453,39 +453,99 @@
 
     try {
       for (const file of picked) {
-        if (file.size > globalThis.EldiruAiClient.MAX_CONTEXT_FILE_BYTES) {
-          errors.push(`${file.name} melebihi batas 15 MB.`);
+        const ext = globalThis.EldiruAiClient.getFileExtension(file.name);
+        const isOfficeDoc = ext === 'docx' || ext === 'pptx' || ext === 'ppt';
+        const maxAllowedRaw = isOfficeDoc
+          ? globalThis.EldiruAiClient.MAX_OFFICE_RAW_BYTES
+          : globalThis.EldiruAiClient.MAX_CONTEXT_FILE_BYTES;
+
+        if (file.size > maxAllowedRaw) {
+          const maxMb = Math.round(maxAllowedRaw / (1024 * 1024));
+          errors.push(`${file.name} melebihi batas ${maxMb} MB.`);
           continue;
         }
-        if (totalBytes + file.size > globalThis.EldiruAiClient.MAX_CONTEXT_TOTAL_BYTES) {
+        if (!isOfficeDoc && totalBytes + file.size > globalThis.EldiruAiClient.MAX_CONTEXT_TOTAL_BYTES) {
           errors.push(`${file.name} dilewati (total konteks maks. 25 MB).`);
           continue;
         }
 
-        const ext = globalThis.EldiruAiClient.getFileExtension(file.name);
         const id = `ctx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
         if (ext === 'docx' || ext === 'pptx') {
           try {
             const buf = await file.arrayBuffer();
             const extracted = await globalThis.EldiruAiClient.extractOfficeTextFromZip(buf, ext);
-            if (!extracted) {
-              errors.push(`${file.name} tidak berisi teks yang bisa dibaca.`);
+            if (extracted) {
+              const storedSize = new Blob([extracted]).size;
+              if (totalBytes + storedSize > globalThis.EldiruAiClient.MAX_CONTEXT_TOTAL_BYTES) {
+                errors.push(`${file.name} dilewati (total konteks maks. 25 MB).`);
+                continue;
+              }
+              currentCtx.files.push({
+                id,
+                name: file.name,
+                mimeType: file.type || `application/${ext}`,
+                size: storedSize,
+                kind: 'text',
+                textContent: extracted,
+                base64Data: ''
+              });
+              totalBytes += storedSize;
+              addedNames.push(`${file.name} (${extracted.length.toLocaleString('id-ID')} kar)`);
               continue;
             }
+
+            if (ext === 'pptx') {
+              const remainingBudget = Math.max(0, globalThis.EldiruAiClient.MAX_CONTEXT_TOTAL_BYTES - totalBytes);
+              const slideImgs = await globalThis.EldiruAiClient.extractPptxImagesFromZip(
+                buf,
+                12,
+                Math.min(12 * 1024 * 1024, remainingBudget)
+              );
+              if (slideImgs.length > 0) {
+                slideImgs.forEach((img, idx) => {
+                  currentCtx.files.push({
+                    id: `${id}_img_${idx}`,
+                    name: `${file.name} [${img.name}]`,
+                    mimeType: img.mimeType,
+                    size: img.size,
+                    kind: 'binary',
+                    textContent: '',
+                    base64Data: img.base64Data
+                  });
+                  totalBytes += img.size;
+                });
+                addedNames.push(`${file.name} (${slideImgs.length} gambar slide)`);
+                continue;
+              }
+            }
+
+            errors.push(`${file.name} tidak berisi teks maupun gambar slide yang bisa dibaca.`);
+          } catch (err) {
+            errors.push(`${file.name}: ${err?.message || 'gagal membaca file Office.'}`);
+          }
+        } else if (ext === 'ppt') {
+          try {
+            const buf = await file.arrayBuffer();
+            const extracted = globalThis.EldiruAiClient.extractLegacyPptText(buf);
+            if (!extracted) {
+              errors.push(`${file.name}: teks .ppt tidak terbaca (simpan sebagai .pptx atau .pdf).`);
+              continue;
+            }
+            const storedSize = new Blob([extracted]).size;
             currentCtx.files.push({
               id,
               name: file.name,
-              mimeType: file.type || `application/${ext}`,
-              size: file.size,
+              mimeType: file.type || 'application/vnd.ms-powerpoint',
+              size: storedSize,
               kind: 'text',
               textContent: extracted,
               base64Data: ''
             });
-            totalBytes += file.size;
-            addedNames.push(file.name);
+            totalBytes += storedSize;
+            addedNames.push(`${file.name} (${extracted.length.toLocaleString('id-ID')} kar)`);
           } catch (err) {
-            errors.push(`${file.name}: ${err?.message || 'gagal membaca file Office.'}`);
+            errors.push(`${file.name}: ${err?.message || 'gagal membaca file .ppt.'}`);
           }
         } else if (
           globalThis.EldiruAiClient.BINARY_MIME_BY_EXT[ext] ||

@@ -1163,12 +1163,32 @@ function buildMinimalZip(entries) {
 test('Course context injects notes, extracted PPTX/DOCX text, and PDF attachments properly', async () => {
   const pptxBuf = buildMinimalZip([
     { name: 'ppt/slides/slide2.xml', content: '<p:sld><a:p><a:t>Slide Dua &amp; Rumus</a:t></a:p></p:sld>' },
-    { name: 'ppt/slides/slide1.xml', content: '<p:sld><a:p><a:t>Judul Materi Kuliah</a:t></a:p></p:sld>' }
+    { name: 'ppt/slides/slide1.xml', content: '<p:sld><a:p><a:t>Judul Materi Kuliah</a:t></a:p></p:sld>' },
+    { name: 'ppt/notesSlides/notesSlide1.xml', content: '<p:notes><a:p><a:t>Catatan Dosen Slide 1</a:t></a:p></p:notes>' }
   ]);
   const extractedPptx = await EldiruAiClient.extractOfficeTextFromZip(pptxBuf, 'pptx');
   assert.equal(extractedPptx.includes('[Slide 1]\nJudul Materi Kuliah'), true);
+  assert.equal(extractedPptx.includes('[Catatan Slide 1]\nCatatan Dosen Slide 1'), true);
   assert.equal(extractedPptx.includes('[Slide 2]\nSlide Dua & Rumus'), true);
   assert.equal(extractedPptx.indexOf('[Slide 1]') < extractedPptx.indexOf('[Slide 2]'), true);
+
+  const imgOnlyPptx = buildMinimalZip([
+    { name: 'ppt/slides/slide1.xml', content: '<p:sld><p:cSld></p:cSld></p:sld>' },
+    { name: 'ppt/media/image1.png', content: 'FAKEPNGDATA123' }
+  ]);
+  assert.equal(await EldiruAiClient.extractOfficeTextFromZip(imgOnlyPptx, 'pptx'), '');
+  const extractedImgs = await EldiruAiClient.extractPptxImagesFromZip(imgOnlyPptx);
+  assert.equal(extractedImgs.length, 1);
+  assert.equal(extractedImgs[0].mimeType, 'image/png');
+  assert.equal(extractedImgs[0].name, 'image1.png');
+
+  const utf16Text = Buffer.from('Materi Kriptografi Klasik', 'utf16le');
+  const h1 = Buffer.alloc(8);
+  h1.writeUInt16LE(0x0000, 0);
+  h1.writeUInt16LE(0x0fa0, 2);
+  h1.writeUInt32LE(utf16Text.length, 4);
+  const fakePpt = Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0]), h1, utf16Text]);
+  assert.equal(EldiruAiClient.extractLegacyPptText(fakePpt).includes('Materi Kriptografi Klasik'), true);
 
   const ctx = EldiruAiClient.normalizeAiContext({
     enabled: true,
