@@ -8,15 +8,19 @@ Dirancang agar Anda tidak perlu membuka halaman dan melakukan screenshot satu pe
 
 ## Tampilan Ekstensi
 
-### Popup Kontrol (Ambil & Input)
+### Popup Kontrol (Ambil, Input, & AI + Konteks)
 
-| Tab Ambil (Capture & SS) | Tab Input (Auto-Fill Jawaban) |
+| Tab Ambil (Capture & AI) | Tab Input (Auto-Fill JSON) |
 | :---: | :---: |
 | ![Popup Tab Ambil](docs/screenshots/popup-capture.png) | ![Popup Tab Input](docs/screenshots/popup-input.png) |
 
+| Tab AI — Gemini Web & + Konteks Materi | Tab AI — AGY CLI & Tombol Bridge |
+| :---: | :---: |
+| ![Popup Tab AI Gemini Web](docs/screenshots/popup-ai.png) | ![Popup Tab AI AGY CLI Bridge](docs/screenshots/popup-ai-bridge.png) |
+
 ### Halaman Gabungan (Viewer)
 
-**Mode Penuh** (siap untuk Unduh SS PNG atau Simpan PDF):
+**Mode Penuh** (dengan tombol **Jawab AI**, **Simpan PDF**, dan **Ekspor**):
 
 ![Viewer Mode Penuh](docs/screenshots/viewer-full.png)
 
