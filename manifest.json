@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Eldiru Quiz Capture & List",
+  "version": "1.1.0",
+  "description": "Kumpulkan semua halaman soal quiz Eldiru / Moodle, jawab otomatis via Gemini Web, Gemini API Key, atau AGY CLI, lalu isi ke Mode Input.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "unlimitedStorage",
+    "downloads",
+    "tabs",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Eldiru Quiz Capture & List",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

@@ -1,0 +1,1213 @@
+(function () {
+  'use strict';
+
+  const MODE_LABELS = {
+    attempt: 'Attempt',
+    review: 'Review',
+    summary: 'Summary',
+    generic: 'Quiz'
+  };
+
+  const TAB_ORDER = ['capture', 'input', 'ai'];
+
+  let activeTabId = null;
+  let detectedData = null;
+  let parsedInput = { ok: false, count: 0, answers: {}, formatDetected: 'none', error: '' };
+  let aiConfig = null;
+  let aiContext = null;
+  let hasLatestScan = false;
+  let isFillRunning = false;
+  let isAiRunning = false;
+  let isBridgeRunning = false;
+  let isBridgeBusy = false;
+  let copyMdTimer = null;
+
+  const els = {
+    tabCaptureBtn: document.getElementById('tabCaptureBtn'),
+    tabInputBtn: document.getElementById('tabInputBtn'),
+    tabAiBtn: document.getElementById('tabAiBtn'),
+    capturePanel: document.getElementById('capturePanel'),
+    inputPanel: document.getElementById('inputPanel'),
+    aiPanel: document.getElementById('aiPanel'),
+    statusLoading: document.getElementById('statusLoading'),
+    statusMessage: document.getElementById('statusMessage'),
+    statusReady: document.getElementById('statusReady'),
+    quizTitle: document.getElementById('quizTitle'),
+    statusStats: document.getElementById('statusStats'),
+    quizModeChip: document.getElementById('quizModeChip'),
+    aiProgressCard: document.getElementById('aiProgressCard'),
+    aiProgressText: document.getElementById('aiProgressText'),
+    aiProviderBadge: document.getElementById('aiProviderBadge'),
+    aiProgressBar: document.getElementById('aiProgressBar'),
+    aiProgressSub: document.getElementById('aiProgressSub'),
+    btnAbortAi: document.getElementById('btnAbortAi'),
+    aiGlobalFeedback: document.getElementById('aiGlobalFeedback'),
+    captureCountChip: document.getElementById('captureCountChip'),
+    optAutoAiAfterScan: document.getElementById('optAutoAiAfterScan'),
+    activeAiLabelInline: document.getElementById('activeAiLabelInline'),
+    optDownloadSs: document.getElementById('optDownloadSs'),
+    quickContextSummary: document.getElementById('quickContextSummary'),
+    btnQuickContext: document.getElementById('btnQuickContext'),
+    sequentialNotice: document.getElementById('sequentialNotice'),
+    lockedCountText: document.getElementById('lockedCountText'),
+    progressCard: document.getElementById('progressCard'),
+    progressText: document.getElementById('progressText'),
+    progressCount: document.getElementById('progressCount'),
+    progressBar: document.getElementById('progressBar'),
+    collectedInfo: document.getElementById('collectedInfo'),
+    btnAbort: document.getElementById('btnAbort'),
+    scanFeedback: document.getElementById('scanFeedback'),
+    btnStartScan: document.getElementById('btnStartScan'),
+    resultActions: document.getElementById('resultActions'),
+    btnSolveLatestAi: document.getElementById('btnSolveLatestAi'),
+    btnCopyMd: document.getElementById('btnCopyMd'),
+    btnOpenLatest: document.getElementById('btnOpenLatest'),
+    inputAnswersText: document.getElementById('inputAnswersText'),
+    btnSolveFromInput: document.getElementById('btnSolveFromInput'),
+    btnClearInput: document.getElementById('btnClearInput'),
+    inputParseStatus: document.getElementById('inputParseStatus'),
+    inputCountChip: document.getElementById('inputCountChip'),
+    optAutoAdvance: document.getElementById('optAutoAdvance'),
+    fillProgressCard: document.getElementById('fillProgressCard'),
+    fillProgressText: document.getElementById('fillProgressText'),
+    fillProgressCount: document.getElementById('fillProgressCount'),
+    fillProgressBar: document.getElementById('fillProgressBar'),
+    fillPagesInfo: document.getElementById('fillPagesInfo'),
+    btnAbortFill: document.getElementById('btnAbortFill'),
+    fillFeedback: document.getElementById('fillFeedback'),
+    btnStartFill: document.getElementById('btnStartFill'),
+    aiConfigStatusChip: document.getElementById('aiConfigStatusChip'),
+    btnProviderGeminiWeb: document.getElementById('btnProviderGeminiWeb'),
+    btnProviderGeminiApi: document.getElementById('btnProviderGeminiApi'),
+    btnProviderAgyCli: document.getElementById('btnProviderAgyCli'),
+    aiSectionGeminiWeb: document.getElementById('aiSectionGeminiWeb'),
+    aiSectionGeminiApi: document.getElementById('aiSectionGeminiApi'),
+    aiSectionAgyCli: document.getElementById('aiSectionAgyCli'),
+    inputGeminiWebUrl: document.getElementById('inputGeminiWebUrl'),
+    btnOpenGeminiWeb: document.getElementById('btnOpenGeminiWeb'),
+    optGeminiWebMinimizedPopup: document.getElementById('optGeminiWebMinimizedPopup'),
+    optGeminiWebAutoClose: document.getElementById('optGeminiWebAutoClose'),
+    optGeminiWebNewChat: document.getElementById('optGeminiWebNewChat'),
+    optGeminiWebFocusTab: document.getElementById('optGeminiWebFocusTab'),
+    inputGeminiApiKey: document.getElementById('inputGeminiApiKey'),
+    btnToggleApiKey: document.getElementById('btnToggleApiKey'),
+    inputGeminiModel: document.getElementById('inputGeminiModel'),
+    geminiModelOptions: document.getElementById('geminiModelOptions'),
+    optGeminiIncludeImages: document.getElementById('optGeminiIncludeImages'),
+    agyBridgeStatusDot: document.getElementById('agyBridgeStatusDot'),
+    agyBridgeStatusText: document.getElementById('agyBridgeStatusText'),
+    btnToggleAgyBridge: document.getElementById('btnToggleAgyBridge'),
+    inputAgyBridgeUrl: document.getElementById('inputAgyBridgeUrl'),
+    inputAgyModel: document.getElementById('inputAgyModel'),
+    agyModelOptions: document.getElementById('agyModelOptions'),
+    optAutoFillAfterSolve: document.getElementById('optAutoFillAfterSolve'),
+    contextCard: document.getElementById('contextCard'),
+    contextSummaryChip: document.getElementById('contextSummaryChip'),
+    optContextEnabled: document.getElementById('optContextEnabled'),
+    inputContextFiles: document.getElementById('inputContextFiles'),
+    btnAddContextFiles: document.getElementById('btnAddContextFiles'),
+    btnClearContext: document.getElementById('btnClearContext'),
+    contextFileList: document.getElementById('contextFileList'),
+    inputContextText: document.getElementById('inputContextText'),
+    contextFeedback: document.getElementById('contextFeedback'),
+    aiTestFeedback: document.getElementById('aiTestFeedback'),
+    btnTestAi: document.getElementById('btnTestAi'),
+    btnSolveFromAiTab: document.getElementById('btnSolveFromAiTab')
+  };
+
+  function getTabButton(tabName) {
+    if (tabName === 'input') return els.tabInputBtn;
+    if (tabName === 'ai') return els.tabAiBtn;
+    return els.tabCaptureBtn;
+  }
+
+  function switchTab(tabName, moveFocus = false) {
+    const target = TAB_ORDER.includes(tabName) ? tabName : 'capture';
+
+    const map = [
+      { name: 'capture', btn: els.tabCaptureBtn, panel: els.capturePanel },
+      { name: 'input', btn: els.tabInputBtn, panel: els.inputPanel },
+      { name: 'ai', btn: els.tabAiBtn, panel: els.aiPanel }
+    ];
+
+    for (const item of map) {
+      const active = item.name === target;
+      item.btn.classList.toggle('active', active);
+      item.btn.setAttribute('aria-selected', String(active));
+      item.btn.tabIndex = active ? 0 : -1;
+      item.panel.classList.toggle('hidden', !active);
+    }
+
+    if (moveFocus) {
+      getTabButton(target).focus();
+    }
+    if (target === 'ai' && aiConfig?.provider === 'agy_cli') {
+      refreshAgyBridgeStatus();
+    }
+    chrome.storage.local.set({ eldiruActivePopupTab: target }).catch(() => {});
+  }
+
+  function renderBridgeUi(state, label) {
+    els.agyBridgeStatusDot.classList.remove('is-on', 'is-off', 'is-busy');
+    if (state === 'on') {
+      isBridgeRunning = true;
+      els.agyBridgeStatusDot.classList.add('is-on');
+      els.agyBridgeStatusText.textContent = label || 'Bridge: Aktif';
+      els.btnToggleAgyBridge.textContent = 'Matikan Bridge';
+      els.btnToggleAgyBridge.classList.add('is-stop');
+    } else if (state === 'busy') {
+      els.agyBridgeStatusDot.classList.add('is-busy');
+      els.agyBridgeStatusText.textContent = label || 'Bridge: Memproses...';
+      els.btnToggleAgyBridge.classList.remove('is-stop');
+    } else {
+      isBridgeRunning = false;
+      els.agyBridgeStatusDot.classList.add('is-off');
+      els.agyBridgeStatusText.textContent = label || 'Bridge: Mati';
+      els.btnToggleAgyBridge.textContent = 'Aktifkan Bridge';
+      els.btnToggleAgyBridge.classList.remove('is-stop');
+    }
+    els.btnToggleAgyBridge.disabled = isBridgeBusy;
+  }
+
+  async function refreshAgyBridgeStatus() {
+    if (isBridgeBusy) return;
+    renderBridgeUi('busy', 'Bridge: Mengecek...');
+    try {
+      const url = els.inputAgyBridgeUrl.value || aiConfig?.agyBridgeUrl;
+      const res = await chrome.runtime.sendMessage({
+        type: 'BG_GET_BRIDGE_STATUS',
+        bridgeUrl: url
+      });
+      if (res?.ok && res.running) {
+        renderBridgeUi('on', 'Bridge: Aktif');
+      } else {
+        renderBridgeUi('off', 'Bridge: Mati');
+      }
+    } catch (_) {
+      renderBridgeUi('off', 'Bridge: Mati');
+    }
+  }
+
+  async function toggleAgyBridge() {
+    if (isBridgeBusy) return;
+    const cfg = await persistAiConfig();
+    isBridgeBusy = true;
+    els.aiTestFeedback.classList.add('hidden');
+    els.btnToggleAgyBridge.disabled = true;
+
+    const turningOn = !isBridgeRunning;
+    renderBridgeUi('busy', turningOn ? 'Menyalakan...' : 'Mematikan...');
+    els.btnToggleAgyBridge.textContent = turningOn ? 'Menyalakan...' : 'Mematikan...';
+
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: turningOn ? 'BG_START_AGY_BRIDGE' : 'BG_STOP_AGY_BRIDGE',
+        bridgeUrl: cfg.agyBridgeUrl
+      });
+
+      if (res?.ok) {
+        if (Array.isArray(res.models) && res.models.length > 0) {
+          populateDatalist(els.agyModelOptions, res.models);
+        }
+        renderBridgeUi(res.running ? 'on' : 'off');
+        els.aiTestFeedback.textContent = res.message || (res.running ? 'Bridge aktif.' : 'Bridge dimatikan.');
+        els.aiTestFeedback.className = 'feedback-bar feedback-info';
+      } else {
+        renderBridgeUi(res?.running ? 'on' : 'off');
+        els.aiTestFeedback.textContent = res?.error || 'Gagal mengubah status bridge.';
+        els.aiTestFeedback.className = 'feedback-bar feedback-error';
+      }
+    } catch (err) {
+      renderBridgeUi('off');
+      els.aiTestFeedback.textContent = err?.message || 'Gagal menghubungi service worker.';
+      els.aiTestFeedback.className = 'feedback-bar feedback-error';
+    } finally {
+      isBridgeBusy = false;
+      els.btnToggleAgyBridge.disabled = false;
+    }
+  }
+
+  function populateDatalist(datalistEl, models) {
+    if (!datalistEl || !Array.isArray(models)) return;
+    datalistEl.innerHTML = '';
+    for (const m of models) {
+      if (!m?.id) continue;
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      if (m.name && m.name !== m.id) {
+        opt.label = m.name;
+      }
+      datalistEl.appendChild(opt);
+    }
+  }
+
+  function getProviderLabel(provider) {
+    return globalThis.EldiruAiClient.PROVIDER_LABELS[provider] || 'Gemini Web';
+  }
+
+  function updateAiActionButtons() {
+    const canSolve = hasLatestScan && !isAiRunning;
+    const providerLabel = getProviderLabel(aiConfig?.provider || 'gemini_web');
+
+    els.activeAiLabelInline.textContent = providerLabel;
+    els.aiConfigStatusChip.textContent = providerLabel;
+    els.btnSolveLatestAi.textContent = isAiRunning
+      ? `Memproses (${providerLabel})...`
+      : `Jawab dengan ${providerLabel}`;
+    els.btnSolveLatestAi.disabled = !canSolve;
+    els.btnSolveFromInput.disabled = !canSolve;
+    els.btnSolveFromAiTab.disabled = !canSolve;
+  }
+
+  function renderProviderSections(provider) {
+    const isWeb = provider === 'gemini_web';
+    const isApi = provider === 'gemini_api';
+    const isAgy = provider === 'agy_cli';
+
+    els.btnProviderGeminiWeb.classList.toggle('active', isWeb);
+    els.btnProviderGeminiApi.classList.toggle('active', isApi);
+    els.btnProviderAgyCli.classList.toggle('active', isAgy);
+
+    els.aiSectionGeminiWeb.classList.toggle('hidden', !isWeb);
+    els.aiSectionGeminiApi.classList.toggle('hidden', !isApi);
+    els.aiSectionAgyCli.classList.toggle('hidden', !isAgy);
+    if (isAgy) {
+      refreshAgyBridgeStatus();
+    }
+  }
+
+  function applyAiConfigToForm(cfg) {
+    aiConfig = globalThis.EldiruAiClient.normalizeAiConfig(cfg);
+    renderProviderSections(aiConfig.provider);
+
+    els.inputGeminiWebUrl.value = aiConfig.geminiWebUrl;
+    els.optGeminiWebMinimizedPopup.checked = aiConfig.geminiWebMinimizedPopup;
+    els.optGeminiWebAutoClose.checked = aiConfig.geminiWebAutoClose;
+    els.optGeminiWebNewChat.checked = aiConfig.geminiWebNewChat;
+    els.optGeminiWebFocusTab.checked = aiConfig.geminiWebFocusTab;
+
+    els.inputGeminiApiKey.value = aiConfig.geminiApiKey;
+    els.inputGeminiModel.value = aiConfig.geminiModel;
+    els.optGeminiIncludeImages.checked = aiConfig.geminiIncludeImages;
+
+    els.inputAgyBridgeUrl.value = aiConfig.agyBridgeUrl;
+    els.inputAgyModel.value = aiConfig.agyModel;
+
+    els.optAutoFillAfterSolve.checked = aiConfig.autoFillAfterSolve;
+    updateAiActionButtons();
+  }
+
+  function readAiConfigFromForm() {
+    const activeProvider = els.btnProviderGeminiApi.classList.contains('active')
+      ? 'gemini_api'
+      : els.btnProviderAgyCli.classList.contains('active')
+        ? 'agy_cli'
+        : 'gemini_web';
+
+    return globalThis.EldiruAiClient.normalizeAiConfig({
+      ...(aiConfig || {}),
+      provider: activeProvider,
+      geminiWebUrl: els.inputGeminiWebUrl.value,
+      geminiWebMinimizedPopup: els.optGeminiWebMinimizedPopup.checked,
+      geminiWebAutoClose: els.optGeminiWebAutoClose.checked,
+      geminiWebNewChat: els.optGeminiWebNewChat.checked,
+      geminiWebFocusTab: els.optGeminiWebFocusTab.checked,
+      geminiApiKey: els.inputGeminiApiKey.value,
+      geminiModel: els.inputGeminiModel.value,
+      geminiIncludeImages: els.optGeminiIncludeImages.checked,
+      agyBridgeUrl: els.inputAgyBridgeUrl.value,
+      agyModel: els.inputAgyModel.value,
+      autoFillAfterSolve: els.optAutoFillAfterSolve.checked
+    });
+  }
+
+  async function persistAiConfig() {
+    const nextCfg = readAiConfigFromForm();
+    aiConfig = nextCfg;
+    updateAiActionButtons();
+    await chrome.runtime.sendMessage({ type: 'BG_SAVE_AI_CONFIG', config: nextCfg }).catch(() => {});
+    return nextCfg;
+  }
+
+  function formatByteSize(bytes) {
+    const num = Number(bytes) || 0;
+    if (num < 1024) return `${num} B`;
+    if (num < 1024 * 1024) return `${(num / 1024).toFixed(0)} KB`;
+    return `${(num / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        const commaIdx = result.indexOf(',');
+        resolve(commaIdx !== -1 ? result.slice(commaIdx + 1) : result);
+      };
+      reader.onerror = () => reject(reader.error || new Error(`Gagal membaca ${file.name}.`));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function showContextFeedback(msg, level = 'info') {
+    if (!msg) {
+      els.contextFeedback.classList.add('hidden');
+      return;
+    }
+    els.contextFeedback.textContent = msg;
+    els.contextFeedback.className = `feedback-bar feedback-${level}`;
+  }
+
+  function renderAiContext() {
+    const ctx = globalThis.EldiruAiClient.normalizeAiContext(aiContext || {});
+    aiContext = ctx;
+
+    els.optContextEnabled.checked = ctx.enabled;
+    if (els.inputContextText.value !== ctx.text) {
+      els.inputContextText.value = ctx.text;
+    }
+
+    const fileCount = ctx.files.length;
+    const hasText = Boolean(ctx.text.trim());
+    const parts = [];
+    if (fileCount > 0) parts.push(`${fileCount} file`);
+    if (hasText) parts.push('teks');
+
+    const summary = parts.length > 0 ? parts.join(' + ') : 'Kosong';
+    els.contextSummaryChip.textContent = ctx.enabled ? summary : 'Nonaktif';
+
+    if (ctx.enabled && parts.length > 0) {
+      els.quickContextSummary.textContent = `Konteks aktif: ${summary}`;
+      els.quickContextSummary.classList.add('is-active');
+      els.btnQuickContext.textContent = 'Ubah';
+    } else if (!ctx.enabled && parts.length > 0) {
+      els.quickContextSummary.textContent = `Konteks nonaktif (${summary})`;
+      els.quickContextSummary.classList.remove('is-active');
+      els.btnQuickContext.textContent = 'Atur';
+    } else {
+      els.quickContextSummary.textContent = 'Konteks materi: Kosong';
+      els.quickContextSummary.classList.remove('is-active');
+      els.btnQuickContext.textContent = '+ Konteks';
+    }
+
+    els.contextFileList.innerHTML = '';
+    els.contextFileList.classList.toggle('hidden', fileCount === 0);
+
+    for (const f of ctx.files) {
+      const row = document.createElement('div');
+      row.className = 'context-file-item';
+
+      const ext = globalThis.EldiruAiClient.getFileExtension(f.name) || (f.kind === 'binary' ? 'FILE' : 'TXT');
+      const tag = document.createElement('span');
+      tag.className = 'context-file-tag';
+      tag.textContent = ext.slice(0, 4);
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'context-file-name';
+      nameEl.title = f.name;
+      nameEl.textContent = f.name;
+
+      const sizeEl = document.createElement('span');
+      sizeEl.className = 'context-file-size';
+      sizeEl.textContent = formatByteSize(f.size);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'context-file-remove';
+      removeBtn.setAttribute('aria-label', `Hapus ${f.name}`);
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', () => {
+        aiContext.files = aiContext.files.filter((item) => item.id !== f.id);
+        persistAiContext();
+        renderAiContext();
+        showContextFeedback('');
+      });
+
+      row.append(tag, nameEl, sizeEl, removeBtn);
+      els.contextFileList.appendChild(row);
+    }
+  }
+
+  async function persistAiContext() {
+    aiContext = globalThis.EldiruAiClient.normalizeAiContext({
+      ...(aiContext || {}),
+      enabled: els.optContextEnabled.checked,
+      text: els.inputContextText.value
+    });
+    await chrome.storage.local.set({ eldiruAiContext: aiContext }).catch(() => {});
+    return aiContext;
+  }
+
+  async function handleContextFileUpload(fileList) {
+    const picked = Array.from(fileList || []);
+    if (picked.length === 0) return;
+
+    els.btnAddContextFiles.disabled = true;
+    els.btnAddContextFiles.textContent = 'Memproses...';
+    showContextFeedback('');
+
+    const currentCtx = globalThis.EldiruAiClient.normalizeAiContext(aiContext || {});
+    let totalBytes = currentCtx.files.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
+    const addedNames = [];
+    const errors = [];
+
+    try {
+      for (const file of picked) {
+        if (file.size > globalThis.EldiruAiClient.MAX_CONTEXT_FILE_BYTES) {
+          errors.push(`${file.name} melebihi batas 15 MB.`);
+          continue;
+        }
+        if (totalBytes + file.size > globalThis.EldiruAiClient.MAX_CONTEXT_TOTAL_BYTES) {
+          errors.push(`${file.name} dilewati (total konteks maks. 25 MB).`);
+          continue;
+        }
+
+        const ext = globalThis.EldiruAiClient.getFileExtension(file.name);
+        const id = `ctx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+        if (ext === 'docx' || ext === 'pptx') {
+          try {
+            const buf = await file.arrayBuffer();
+            const extracted = await globalThis.EldiruAiClient.extractOfficeTextFromZip(buf, ext);
+            if (!extracted) {
+              errors.push(`${file.name} tidak berisi teks yang bisa dibaca.`);
+              continue;
+            }
+            currentCtx.files.push({
+              id,
+              name: file.name,
+              mimeType: file.type || `application/${ext}`,
+              size: file.size,
+              kind: 'text',
+              textContent: extracted,
+              base64Data: ''
+            });
+            totalBytes += file.size;
+            addedNames.push(file.name);
+          } catch (err) {
+            errors.push(`${file.name}: ${err?.message || 'gagal membaca file Office.'}`);
+          }
+        } else if (
+          globalThis.EldiruAiClient.BINARY_MIME_BY_EXT[ext] ||
+          file.type === 'application/pdf' ||
+          String(file.type || '').startsWith('image/')
+        ) {
+          const mimeType =
+            globalThis.EldiruAiClient.BINARY_MIME_BY_EXT[ext] || file.type || 'application/pdf';
+          const base64Data = await fileToBase64(file);
+          currentCtx.files.push({
+            id,
+            name: file.name,
+            mimeType,
+            size: file.size,
+            kind: 'binary',
+            textContent: '',
+            base64Data
+          });
+          totalBytes += file.size;
+          addedNames.push(file.name);
+        } else if (
+          globalThis.EldiruAiClient.TEXT_FILE_EXTENSIONS.has(ext) ||
+          String(file.type || '').startsWith('text/')
+        ) {
+          const textContent = await file.text();
+          currentCtx.files.push({
+            id,
+            name: file.name,
+            mimeType: file.type || 'text/plain',
+            size: file.size,
+            kind: 'text',
+            textContent,
+            base64Data: ''
+          });
+          totalBytes += file.size;
+          addedNames.push(file.name);
+        } else {
+          errors.push(`${file.name}: format .${ext || '?'} belum didukung (gunakan PDF, PPTX, DOCX, teks, atau gambar).`);
+        }
+      }
+
+      if (addedNames.length > 0) {
+        currentCtx.enabled = true;
+      }
+      aiContext = currentCtx;
+      await chrome.storage.local.set({ eldiruAiContext: aiContext }).catch(() => {});
+      renderAiContext();
+
+      if (errors.length > 0 && addedNames.length > 0) {
+        showContextFeedback(`${addedNames.length} file ditambah. Peringatan: ${errors.join(' ')}`, 'warn');
+      } else if (errors.length > 0) {
+        showContextFeedback(errors.join(' '), 'error');
+      } else if (addedNames.length > 0) {
+        showContextFeedback(`${addedNames.length} file materi siap dipakai sebagai konteks AI.`, 'info');
+      }
+    } catch (err) {
+      showContextFeedback(err?.message || 'Gagal membaca file konteks.', 'error');
+    } finally {
+      els.inputContextFiles.value = '';
+      els.btnAddContextFiles.disabled = false;
+      els.btnAddContextFiles.textContent = '+ Upload File Materi';
+    }
+  }
+
+  function isFillSupportedOnCurrentPage() {
+    if (!detectedData || !detectedData.isQuizPage) return false;
+    if (detectedData.mode === 'attempt') return true;
+    return detectedData.mode === 'generic' && detectedData.currentPageQuestionCount > 0;
+  }
+
+  function updateInputButtonState() {
+    els.btnStartFill.disabled =
+      !isFillSupportedOnCurrentPage() ||
+      isFillRunning ||
+      !parsedInput.ok ||
+      parsedInput.count === 0;
+  }
+
+  function refreshParsedInputPreview() {
+    const raw = els.inputAnswersText.value;
+    if (!raw.trim()) {
+      parsedInput = { ok: false, count: 0, answers: {}, formatDetected: 'none', error: '' };
+      els.inputParseStatus.textContent = 'Tempel jawaban AI di atas.';
+      els.inputParseStatus.className = 'parse-status';
+      els.inputCountChip.textContent = '0 jawaban';
+      updateInputButtonState();
+      return;
+    }
+
+    parsedInput = globalThis.EldiruUtils.parseAnswerInput(raw);
+    if (parsedInput.ok && parsedInput.count > 0) {
+      els.inputParseStatus.textContent = `Format ${parsedInput.formatDetected} valid`;
+      els.inputParseStatus.className = 'parse-status is-valid';
+      els.inputCountChip.textContent = `${parsedInput.count} jawaban`;
+    } else {
+      els.inputParseStatus.textContent = parsedInput.error || 'Format jawaban belum dikenali.';
+      els.inputParseStatus.className = 'parse-status is-invalid';
+      els.inputCountChip.textContent = '0 jawaban';
+    }
+    updateInputButtonState();
+  }
+
+  function showStatusMessage(msg) {
+    els.statusLoading.classList.add('hidden');
+    els.statusReady.classList.add('hidden');
+    els.statusMessage.textContent = msg;
+    els.statusMessage.classList.remove('hidden');
+    els.captureCountChip.textContent = 'Siap';
+    els.btnStartScan.disabled = true;
+    detectedData = { isQuizPage: false, mode: 'none' };
+    updateInputButtonState();
+  }
+
+  function showStatusReady(data) {
+    detectedData = data;
+    els.statusLoading.classList.add('hidden');
+    els.statusMessage.classList.add('hidden');
+    els.statusReady.classList.remove('hidden');
+
+    const pageCount = Array.isArray(data.pages) ? data.pages.length : 0;
+    const totalQ = data.totalNavQuestions || data.currentPageQuestionCount || 0;
+
+    els.quizTitle.textContent = data.quizTitle || 'Quiz Eldiru';
+    els.statusStats.textContent = `${pageCount} hal, ${totalQ} soal`;
+    els.quizModeChip.textContent = MODE_LABELS[data.mode] || 'Quiz';
+    els.captureCountChip.textContent = totalQ > 0 ? `${totalQ} soal` : 'Siap';
+
+    if (data.isSequential && data.lockedQuestionCount > 0) {
+      els.lockedCountText.textContent = String(data.lockedQuestionCount);
+      els.sequentialNotice.classList.remove('hidden');
+    } else {
+      els.sequentialNotice.classList.add('hidden');
+    }
+
+    const canScan = pageCount > 0 || data.currentPageQuestionCount > 0;
+    els.btnStartScan.disabled = !canScan;
+    updateInputButtonState();
+  }
+
+  function setScanButtonState(isRunning) {
+    const canScan = Boolean(
+      detectedData &&
+        detectedData.isQuizPage &&
+        ((detectedData.pages && detectedData.pages.length > 0) || detectedData.currentPageQuestionCount > 0)
+    );
+    els.btnStartScan.disabled = isRunning || !canScan;
+  }
+
+  function renderScanState(scan) {
+    if (!scan) return;
+
+    if (scan.status === 'running') {
+      els.progressCard.classList.remove('hidden');
+      els.scanFeedback.classList.add('hidden');
+      els.progressText.textContent = scan.statusText || 'Memindai halaman...';
+      const total = scan.total || 0;
+      const current = scan.current || 0;
+      els.progressCount.textContent = total > 0 ? `${current}/${total}` : '...';
+      const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 8;
+      els.progressBar.style.width = `${pct}%`;
+      els.collectedInfo.textContent = `${scan.collectedCount || 0} soal terkumpul`;
+      setScanButtonState(true);
+      return;
+    }
+
+    els.progressCard.classList.add('hidden');
+    setScanButtonState(false);
+
+    if (scan.status === 'error') {
+      els.scanFeedback.textContent = scan.error || 'Terjadi kesalahan saat scan.';
+      els.scanFeedback.className = 'feedback-bar feedback-error';
+    } else if (scan.status === 'aborted') {
+      els.scanFeedback.textContent = 'Pemindaian dibatalkan.';
+      els.scanFeedback.className = 'feedback-bar feedback-warn';
+    } else if (scan.status === 'done') {
+      hasLatestScan = true;
+      updateAiActionButtons();
+      els.scanFeedback.textContent = scan.statusText || 'Selesai. Jawab AI, salin MD, atau lihat detail.';
+      els.scanFeedback.className = 'feedback-bar feedback-info';
+      els.btnOpenLatest.textContent = scan.collectedCount
+        ? `Lihat Detail (${scan.collectedCount})`
+        : 'Lihat Detail';
+      els.resultActions.classList.remove('hidden');
+    } else {
+      els.scanFeedback.classList.add('hidden');
+    }
+  }
+
+  function renderAiState(ai, rawText) {
+    if (!ai) return;
+    isAiRunning = ai.status === 'running';
+    updateAiActionButtons();
+
+    if (ai.status === 'running') {
+      els.aiProgressCard.classList.remove('hidden');
+      els.aiGlobalFeedback.classList.add('hidden');
+      els.aiProgressText.textContent = ai.statusText || 'AI sedang mengerjakan soal...';
+      els.aiProviderBadge.textContent = getProviderLabel(ai.provider);
+      els.aiProgressSub.textContent = ai.model ? `Model: ${ai.model}` : 'Menunggu respons...';
+      els.aiProgressBar.style.width = '45%';
+      return;
+    }
+
+    els.aiProgressCard.classList.add('hidden');
+
+    if (ai.status === 'error') {
+      els.aiGlobalFeedback.textContent = ai.error || 'Gagal memproses soal dengan AI.';
+      els.aiGlobalFeedback.className = 'feedback-bar feedback-error';
+    } else if (ai.status === 'aborted') {
+      els.aiGlobalFeedback.textContent = ai.statusText || 'Proses AI dibatalkan.';
+      els.aiGlobalFeedback.className = 'feedback-bar feedback-warn';
+    } else if (ai.status === 'done') {
+      els.aiGlobalFeedback.textContent = ai.statusText || 'AI selesai menjawab.';
+      els.aiGlobalFeedback.className =
+        ai.answerCount > 0 ? 'feedback-bar feedback-info' : 'feedback-bar feedback-warn';
+
+      if (typeof rawText === 'string' && rawText.trim()) {
+        els.inputAnswersText.value = rawText;
+        refreshParsedInputPreview();
+        switchTab('input');
+      } else {
+        chrome.storage.local
+          .get(['eldiruInputDraft'])
+          .then((s) => {
+            if (typeof s?.eldiruInputDraft === 'string' && s.eldiruInputDraft.trim()) {
+              els.inputAnswersText.value = s.eldiruInputDraft;
+              refreshParsedInputPreview();
+            }
+          })
+          .catch(() => {});
+      }
+    } else {
+      els.aiGlobalFeedback.classList.add('hidden');
+    }
+  }
+
+  function renderFillState(fill) {
+    if (!fill) return;
+    isFillRunning = fill.status === 'running';
+
+    if (fill.status === 'running') {
+      els.fillProgressCard.classList.remove('hidden');
+      els.fillFeedback.classList.add('hidden');
+      els.fillProgressText.textContent = fill.statusText || 'Mengisi jawaban...';
+      const filledCount = fill.filledQnos?.length || 0;
+      const total = fill.totalAnswers || 0;
+      els.fillProgressCount.textContent = total > 0 ? `${filledCount}/${total}` : '...';
+      const pct = total > 0 ? Math.min(100, Math.max(8, Math.round((filledCount / total) * 100))) : 10;
+      els.fillProgressBar.style.width = `${pct}%`;
+      els.fillPagesInfo.textContent = `${fill.pagesProcessed || 0} halaman diproses`;
+      updateInputButtonState();
+      return;
+    }
+
+    els.fillProgressCard.classList.add('hidden');
+    updateInputButtonState();
+
+    if (fill.status === 'error') {
+      els.fillFeedback.textContent = fill.error || 'Terjadi kesalahan saat mengisi jawaban.';
+      els.fillFeedback.className = 'feedback-bar feedback-error';
+    } else if (fill.status === 'aborted') {
+      els.fillFeedback.textContent = fill.statusText || 'Pengisian jawaban dihentikan.';
+      els.fillFeedback.className = 'feedback-bar feedback-warn';
+    } else if (fill.status === 'done') {
+      let msg = fill.statusText || 'Pengisian selesai.';
+      if (Array.isArray(fill.failedItems) && fill.failedItems.length > 0) {
+        const failedNums = fill.failedItems.map((f) => f.qno).join(', ');
+        msg += ` (Tidak cocok di soal: ${failedNums})`;
+      }
+      els.fillFeedback.textContent = msg;
+      els.fillFeedback.className = 'feedback-bar feedback-info';
+    } else {
+      els.fillFeedback.classList.add('hidden');
+    }
+  }
+
+  async function loadPreferences() {
+    try {
+      const stored = await chrome.storage.local.get([
+        'eldiruPopupPrefs',
+        'eldiruInputDraft',
+        'eldiruActivePopupTab',
+        'eldiruAiConfig',
+        'eldiruAiContext'
+      ]);
+      const prefs = stored?.eldiruPopupPrefs;
+      if (prefs) {
+        if (typeof prefs.downloadSs === 'boolean') {
+          els.optDownloadSs.checked = prefs.downloadSs;
+        }
+        if (typeof prefs.autoAiAfterScan === 'boolean') {
+          els.optAutoAiAfterScan.checked = prefs.autoAiAfterScan;
+        }
+        if (typeof prefs.autoAdvance === 'boolean') {
+          els.optAutoAdvance.checked = prefs.autoAdvance;
+        }
+      }
+      if (typeof stored?.eldiruInputDraft === 'string' && stored.eldiruInputDraft) {
+        els.inputAnswersText.value = stored.eldiruInputDraft;
+      }
+      applyAiConfigToForm(stored?.eldiruAiConfig || {});
+      aiContext = globalThis.EldiruAiClient.normalizeAiContext(stored?.eldiruAiContext || {});
+      renderAiContext();
+      if (TAB_ORDER.includes(stored?.eldiruActivePopupTab)) {
+        switchTab(stored.eldiruActivePopupTab);
+      }
+    } catch (_) {
+      applyAiConfigToForm({});
+      aiContext = globalThis.EldiruAiClient.normalizeAiContext({});
+      renderAiContext();
+    }
+  }
+
+  function savePreferences() {
+    chrome.storage.local
+      .set({
+        eldiruPopupPrefs: {
+          downloadSs: els.optDownloadSs.checked,
+          autoAiAfterScan: els.optAutoAiAfterScan.checked,
+          autoAdvance: els.optAutoAdvance.checked
+        }
+      })
+      .catch(() => {});
+  }
+
+  async function startScan() {
+    if (!activeTabId) return;
+    savePreferences();
+    await persistAiConfig();
+
+    els.scanFeedback.classList.add('hidden');
+    els.aiGlobalFeedback.classList.add('hidden');
+    setScanButtonState(true);
+
+    let autoAction = 'view';
+    if (els.optAutoAiAfterScan.checked) {
+      autoAction = 'ai';
+    } else if (els.optDownloadSs.checked) {
+      autoAction = 'ss';
+    }
+
+    const res = await chrome.runtime.sendMessage({
+      type: 'BG_START_SCAN',
+      tabId: activeTabId,
+      autoAction,
+      options: {
+        includeImages: true,
+        useShowAllOnReview: true,
+        delayMs: 200,
+        pageFrom: null,
+        pageTo: null
+      }
+    });
+
+    if (!res?.ok) {
+      setScanButtonState(false);
+      els.scanFeedback.textContent = res?.error || 'Gagal memulai scan.';
+      els.scanFeedback.className = 'feedback-bar feedback-error';
+    }
+  }
+
+  async function startAiSolve() {
+    const cfg = await persistAiConfig();
+    els.aiGlobalFeedback.classList.add('hidden');
+    els.aiTestFeedback.classList.add('hidden');
+
+    if (cfg.provider === 'gemini_api' && !cfg.geminiApiKey) {
+      switchTab('ai');
+      els.aiTestFeedback.textContent = 'Isi Gemini API Key terlebih dahulu sebelum menjalankan mode Gemini API.';
+      els.aiTestFeedback.className = 'feedback-bar feedback-warn';
+      els.inputGeminiApiKey.focus();
+      return;
+    }
+
+    isAiRunning = true;
+    updateAiActionButtons();
+
+    const res = await chrome.runtime.sendMessage({
+      type: 'BG_START_AI_SOLVE',
+      tabId: activeTabId,
+      autoAdvance: els.optAutoAdvance.checked
+    });
+
+    if (!res?.ok) {
+      isAiRunning = false;
+      updateAiActionButtons();
+      els.aiGlobalFeedback.textContent = res?.error || 'Gagal memulai proses AI.';
+      els.aiGlobalFeedback.className = 'feedback-bar feedback-error';
+    }
+  }
+
+  async function testAiConnection() {
+    const cfg = await persistAiConfig();
+    els.btnTestAi.disabled = true;
+    els.btnTestAi.textContent = 'Mengecek...';
+    els.aiTestFeedback.classList.add('hidden');
+
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: 'BG_TEST_AI_CONNECTION',
+        config: cfg
+      });
+
+      if (res?.ok) {
+        if (Array.isArray(res.models) && res.models.length > 0) {
+          if (cfg.provider === 'gemini_api') {
+            populateDatalist(els.geminiModelOptions, res.models);
+          } else if (cfg.provider === 'agy_cli') {
+            populateDatalist(els.agyModelOptions, res.models);
+          }
+        }
+        els.aiTestFeedback.textContent = res.message || 'Koneksi AI berhasil.';
+        els.aiTestFeedback.className = res.warning ? 'feedback-bar feedback-warn' : 'feedback-bar feedback-info';
+      } else {
+        els.aiTestFeedback.textContent = res?.error || 'Tes koneksi gagal.';
+        els.aiTestFeedback.className = 'feedback-bar feedback-error';
+      }
+    } catch (err) {
+      els.aiTestFeedback.textContent = err?.message || 'Gagal memeriksa koneksi.';
+      els.aiTestFeedback.className = 'feedback-bar feedback-error';
+    } finally {
+      els.btnTestAi.disabled = false;
+      els.btnTestAi.textContent = 'Tes Koneksi';
+    }
+  }
+
+  async function copyLatestMarkdown() {
+    els.btnCopyMd.disabled = true;
+    try {
+      const stored = await chrome.storage.local.get(['eldiruLatestScan']);
+      const latest = stored?.eldiruLatestScan;
+      if (!latest || !Array.isArray(latest.questions) || latest.questions.length === 0) {
+        els.scanFeedback.textContent = 'Belum ada hasil soal tersimpan. Klik Ambil Semua Soal dahulu.';
+        els.scanFeedback.className = 'feedback-bar feedback-warn';
+        return;
+      }
+
+      const md = globalThis.EldiruUtils.formatAsMarkdown(latest, { includeInputPrompt: true });
+      await navigator.clipboard.writeText(md);
+
+      els.btnCopyMd.textContent = 'Tersalin!';
+      if (copyMdTimer) clearTimeout(copyMdTimer);
+      copyMdTimer = setTimeout(() => {
+        els.btnCopyMd.textContent = 'Copy MD';
+      }, 1800);
+
+      els.scanFeedback.textContent = `Markdown (${latest.questions.length} soal) berhasil disalin.`;
+      els.scanFeedback.className = 'feedback-bar feedback-info';
+    } catch (err) {
+      els.scanFeedback.textContent = `Gagal menyalin Markdown: ${err?.message || 'Clipboard tidak tersedia.'}`;
+      els.scanFeedback.className = 'feedback-bar feedback-error';
+    } finally {
+      els.btnCopyMd.disabled = false;
+    }
+  }
+
+  async function startFill() {
+    if (!activeTabId || !parsedInput.ok || parsedInput.count === 0) return;
+    savePreferences();
+    els.fillFeedback.classList.add('hidden');
+    isFillRunning = true;
+    updateInputButtonState();
+
+    const res = await chrome.runtime.sendMessage({
+      type: 'BG_START_FILL',
+      tabId: activeTabId,
+      answers: parsedInput.answers,
+      autoAdvance: els.optAutoAdvance.checked,
+      delayMs: 500
+    });
+
+    if (!res?.ok) {
+      isFillRunning = false;
+      updateInputButtonState();
+      els.fillFeedback.textContent = res?.error || 'Gagal memulai Mode Input.';
+      els.fillFeedback.className = 'feedback-bar feedback-error';
+    }
+  }
+
+  function handleTabKeydown(e) {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const currentTab =
+      e.currentTarget === els.tabInputBtn
+        ? 'input'
+        : e.currentTarget === els.tabAiBtn
+          ? 'ai'
+          : 'capture';
+    const idx = TAB_ORDER.indexOf(currentTab);
+    const delta = e.key === 'ArrowRight' ? 1 : -1;
+    const nextTab = TAB_ORDER[(idx + delta + TAB_ORDER.length) % TAB_ORDER.length];
+    switchTab(nextTab, true);
+  }
+
+  function selectProvider(provider) {
+    renderProviderSections(provider);
+    els.aiTestFeedback.classList.add('hidden');
+    persistAiConfig();
+  }
+
+  async function init() {
+    populateDatalist(els.geminiModelOptions, globalThis.EldiruAiClient.DEFAULT_GEMINI_MODELS);
+    populateDatalist(els.agyModelOptions, globalThis.EldiruAiClient.DEFAULT_AGY_MODELS);
+
+    await loadPreferences();
+    refreshParsedInputPreview();
+
+    els.tabCaptureBtn.addEventListener('click', () => switchTab('capture'));
+    els.tabInputBtn.addEventListener('click', () => switchTab('input'));
+    els.tabAiBtn.addEventListener('click', () => switchTab('ai'));
+    els.tabCaptureBtn.addEventListener('keydown', handleTabKeydown);
+    els.tabInputBtn.addEventListener('keydown', handleTabKeydown);
+    els.tabAiBtn.addEventListener('keydown', handleTabKeydown);
+
+    els.optAutoAiAfterScan.addEventListener('change', () => {
+      if (els.optAutoAiAfterScan.checked) {
+        els.optDownloadSs.checked = false;
+      }
+      savePreferences();
+    });
+    els.optDownloadSs.addEventListener('change', () => {
+      if (els.optDownloadSs.checked) {
+        els.optAutoAiAfterScan.checked = false;
+      }
+      savePreferences();
+    });
+    els.optAutoAdvance.addEventListener('change', savePreferences);
+
+    els.inputAnswersText.addEventListener('input', () => {
+      chrome.storage.local.set({ eldiruInputDraft: els.inputAnswersText.value }).catch(() => {});
+      refreshParsedInputPreview();
+    });
+
+    els.btnClearInput.addEventListener('click', () => {
+      els.inputAnswersText.value = '';
+      chrome.storage.local.remove(['eldiruInputDraft']).catch(() => {});
+      els.fillFeedback.classList.add('hidden');
+      refreshParsedInputPreview();
+      els.inputAnswersText.focus();
+    });
+
+    els.btnStartScan.addEventListener('click', startScan);
+    els.btnQuickContext.addEventListener('click', () => {
+      switchTab('ai');
+      els.contextCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    els.btnAddContextFiles.addEventListener('click', () => {
+      els.inputContextFiles.click();
+    });
+    els.inputContextFiles.addEventListener('change', (e) => {
+      handleContextFileUpload(e.target.files);
+    });
+    els.optContextEnabled.addEventListener('change', () => {
+      persistAiContext().then(() => renderAiContext());
+    });
+    els.inputContextText.addEventListener('input', () => {
+      persistAiContext().then(() => renderAiContext());
+    });
+    els.btnClearContext.addEventListener('click', async () => {
+      aiContext = globalThis.EldiruAiClient.normalizeAiContext({ enabled: true, text: '', files: [] });
+      els.inputContextText.value = '';
+      await chrome.storage.local.set({ eldiruAiContext: aiContext }).catch(() => {});
+      renderAiContext();
+      showContextFeedback('Semua konteks materi dibersihkan.', 'info');
+    });
+    els.btnAbort.addEventListener('click', () => {
+      chrome.runtime.sendMessage({ type: 'BG_ABORT_SCAN' }).catch(() => {});
+    });
+    els.btnSolveLatestAi.addEventListener('click', startAiSolve);
+    els.btnSolveFromInput.addEventListener('click', startAiSolve);
+    els.btnSolveFromAiTab.addEventListener('click', startAiSolve);
+    els.btnAbortAi.addEventListener('click', () => {
+      chrome.runtime.sendMessage({ type: 'BG_ABORT_AI_SOLVE' }).catch(() => {});
+    });
+
+    els.btnCopyMd.addEventListener('click', copyLatestMarkdown);
+    els.btnOpenLatest.addEventListener('click', () => {
+      chrome.runtime.sendMessage({ type: 'BG_OPEN_VIEWER', autoSs: false }).catch(() => {});
+    });
+
+    els.btnStartFill.addEventListener('click', startFill);
+    els.btnAbortFill.addEventListener('click', () => {
+      chrome.runtime.sendMessage({ type: 'BG_ABORT_FILL' }).catch(() => {});
+    });
+
+    els.btnProviderGeminiWeb.addEventListener('click', () => selectProvider('gemini_web'));
+    els.btnProviderGeminiApi.addEventListener('click', () => selectProvider('gemini_api'));
+    els.btnProviderAgyCli.addEventListener('click', () => selectProvider('agy_cli'));
+
+    els.btnToggleApiKey.addEventListener('click', () => {
+      const hidden = els.inputGeminiApiKey.type === 'password';
+      els.inputGeminiApiKey.type = hidden ? 'text' : 'password';
+      els.btnToggleApiKey.textContent = hidden ? 'Tutup' : 'Lihat';
+    });
+
+    els.btnOpenGeminiWeb.addEventListener('click', async () => {
+      const cfg = await persistAiConfig();
+      chrome.runtime.sendMessage({ type: 'BG_OPEN_GEMINI_WEB', url: cfg.geminiWebUrl }).catch(() => {});
+    });
+
+    els.btnToggleAgyBridge.addEventListener('click', toggleAgyBridge);
+    els.inputAgyBridgeUrl.addEventListener('change', () => {
+      persistAiConfig().then(() => refreshAgyBridgeStatus());
+    });
+
+    els.optGeminiWebMinimizedPopup.addEventListener('change', () => {
+      if (els.optGeminiWebMinimizedPopup.checked) {
+        els.optGeminiWebFocusTab.checked = false;
+      }
+      persistAiConfig();
+    });
+    els.optGeminiWebFocusTab.addEventListener('change', () => {
+      if (els.optGeminiWebFocusTab.checked) {
+        els.optGeminiWebMinimizedPopup.checked = false;
+      }
+      persistAiConfig();
+    });
+
+    els.btnTestAi.addEventListener('click', async () => {
+      await testAiConnection();
+      if (aiConfig?.provider === 'agy_cli') {
+        refreshAgyBridgeStatus();
+      }
+    });
+
+    const autoSaveFields = [
+      els.inputGeminiWebUrl,
+      els.optGeminiWebMinimizedPopup,
+      els.optGeminiWebAutoClose,
+      els.optGeminiWebNewChat,
+      els.optGeminiWebFocusTab,
+      els.inputGeminiApiKey,
+      els.inputGeminiModel,
+      els.optGeminiIncludeImages,
+      els.inputAgyBridgeUrl,
+      els.inputAgyModel,
+      els.optAutoFillAfterSolve
+    ];
+    for (const field of autoSaveFields) {
+      field.addEventListener('change', () => {
+        persistAiConfig();
+      });
+    }
+
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message?.type === 'POPUP_SCAN_UPDATE') {
+        renderScanState(message.scan);
+      } else if (message?.type === 'POPUP_FILL_UPDATE') {
+        renderFillState(message.fill);
+      } else if (message?.type === 'POPUP_AI_UPDATE') {
+        renderAiState(message.ai, message.rawText);
+      }
+    });
+
+    const [stateRes, fillStateRes, aiStateRes] = await Promise.all([
+      chrome.runtime.sendMessage({ type: 'BG_GET_SCAN_STATE' }).catch(() => null),
+      chrome.runtime.sendMessage({ type: 'BG_GET_FILL_STATE' }).catch(() => null),
+      chrome.runtime.sendMessage({ type: 'BG_GET_AI_STATE' }).catch(() => null)
+    ]);
+
+    if (stateRes?.ok) {
+      hasLatestScan = Boolean(stateRes.hasLatestScan);
+      updateAiActionButtons();
+      if (stateRes.hasLatestScan) {
+        els.resultActions.classList.remove('hidden');
+        els.btnOpenLatest.textContent = stateRes.latestSummary?.totalQuestions
+          ? `Lihat Detail (${stateRes.latestSummary.totalQuestions})`
+          : 'Lihat Detail';
+      }
+      if (stateRes.scan && stateRes.scan.status === 'running') {
+        renderScanState(stateRes.scan);
+      }
+    }
+
+    if (aiStateRes?.ok && aiStateRes.ai && aiStateRes.ai.status === 'running') {
+      renderAiState(aiStateRes.ai);
+    }
+
+    if (fillStateRes?.ok && fillStateRes.fill && fillStateRes.fill.status === 'running') {
+      switchTab('input');
+      renderFillState(fillStateRes.fill);
+    }
+
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tab = tabs[0];
+    if (!tab || !tab.id) {
+      showStatusMessage('Buka halaman quiz Eldiru (attempt / review) untuk mulai.');
+      return;
+    }
+    activeTabId = tab.id;
+
+    const url = tab.url || '';
+    if (
+      url.startsWith('chrome://') ||
+      url.startsWith('edge://') ||
+      url.startsWith('chrome-extension://') ||
+      url.startsWith('about:')
+    ) {
+      showStatusMessage('Buka halaman quiz Eldiru (attempt / review) untuk mulai.');
+      return;
+    }
+
+    const detectRes = await chrome.runtime
+      .sendMessage({
+        type: 'BG_DETECT_TAB',
+        tabId: activeTabId
+      })
+      .catch((err) => ({ ok: false, error: err?.message }));
+
+    if (!detectRes?.ok) {
+      showStatusMessage(detectRes?.error || 'Muat ulang tab Eldiru lalu buka kembali ekstensi.');
+      return;
+    }
+
+    const data = detectRes.data;
+    if (!data?.isQuizPage) {
+      showStatusMessage('Buka halaman quiz Eldiru (attempt / review) untuk mulai.');
+      return;
+    }
+
+    showStatusReady(data);
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();

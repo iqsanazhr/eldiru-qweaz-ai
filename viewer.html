@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eldiru Quiz Viewer</title>
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <a href="#mainContent" class="skip-link">Langsung ke daftar soal</a>
+
+  <div class="app-shell">
+    <header id="toolbar" class="topbar">
+      <div class="topbar-brand">
+        <img src="icons/icon48.png" width="28" height="28" alt="" aria-hidden="true" class="toolbar-logo">
+        <div class="brand-copy">
+          <span id="toolbarTitle" class="brand-name">Eldiru Quiz</span>
+          <span id="toolbarMeta" class="toolbar-meta">Memuat soal...</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" id="btnSolveAi" class="btn btn-outline">Jawab AI</button>
+        <button type="button" id="btnPrintPdf" class="btn btn-outline">Simpan PDF</button>
+
+        <div class="dropdown" id="exportDropdown">
+          <button
+            type="button"
+            id="btnExportMenu"
+            class="btn btn-outline"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="exportMenu"
+          >
+            Ekspor &#9662;
+          </button>
+          <div id="exportMenu" class="dropdown-menu hidden" role="menu" aria-labelledby="btnExportMenu">
+            <button type="button" role="menuitem" data-export="copy-md">Salin Markdown (+ Prompt AI)</button>
+            <button type="button" role="menuitem" data-export="dl-md">Unduh Markdown (+ Prompt AI)</button>
+            <hr>
+            <button type="button" role="menuitem" data-export="copy-txt">Salin Teks Biasa</button>
+            <button type="button" role="menuitem" data-export="dl-txt">Unduh Teks Biasa (.txt)</button>
+            <hr>
+            <button type="button" role="menuitem" data-export="print-pdf">Simpan PDF</button>
+          </div>
+        </div>
+
+        <button type="button" id="btnSsAll" class="btn btn-primary hidden">Unduh SS (PNG)</button>
+      </div>
+    </header>
+
+    <nav class="subbar" aria-label="Filter dan tampilan soal">
+      <div class="subbar-left">
+        <div class="search-wrap">
+          <label for="searchInput" class="sr-only">Cari soal</label>
+          <input type="search" id="searchInput" placeholder="Cari soal, opsi, atau nomor...">
+        </div>
+
+        <div class="segmented" role="group" aria-label="Mode tampilan">
+          <button type="button" id="modeFullBtn" class="seg-btn active" aria-pressed="true">Penuh</button>
+          <button type="button" id="modeListBtn" class="seg-btn" aria-pressed="false">Ringkas</button>
+        </div>
+      </div>
+
+      <div class="subbar-right">
+        <div class="toggles">
+          <label class="toggle-item">
+            <input type="checkbox" id="chkPageDividers" checked>
+            <span>Pembatas hal.</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="chkFeedback" checked>
+            <span>Jawaban &amp; feedback</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="chkCompact">
+            <span>Kompak</span>
+          </label>
+        </div>
+      </div>
+    </nav>
+
+    <main id="mainContent" class="main-container" tabindex="-1">
+      <div id="loadingState" class="state-card" role="status" aria-live="polite">
+        <h2>Memuat Daftar Soal</h2>
+        <p>Sedang membaca hasil pemindaian quiz dari penyimpanan lokal browser...</p>
+      </div>
+
+      <div id="emptyState" class="state-card hidden">
+        <h2>Belum Ada Data Soal</h2>
+        <p>Belum ada soal yang tersimpan. Buka halaman quiz di Eldiru, klik ikon <strong>Qweaz</strong> di toolbar browser, lalu pilih <strong>Ambil Semua Soal</strong>.</p>
+      </div>
+
+      <div id="errorState" class="state-card state-error hidden" role="alert">
+        <h2>Gagal Memuat Data Soal</h2>
+        <p id="errorStateMessage">Terjadi kesalahan saat membaca data tersimpan.</p>
+        <button type="button" id="btnReloadViewer" class="btn btn-outline btn-sm">Muat Ulang</button>
+      </div>
+
+      <article id="quizSheet" class="quiz-sheet hidden">
+        <header id="docHeader" class="doc-header">
+          <span class="doc-course-chip" id="docCourseName">ELDIRU QUIZ</span>
+          <h1 id="docTitle" class="doc-title">Daftar Soal Quiz</h1>
+          <div id="docSummary" class="doc-summary">-</div>
+        </header>
+
+        <div id="questionsContainer" class="questions-container"></div>
+      </article>
+    </main>
+
+    <footer id="docFooter" class="doc-footer hidden">
+      <span id="footerTimestamp"></span>
+      <a id="footerSourceLink" class="footer-link hidden" target="_blank" rel="noopener noreferrer">Buka halaman sumber quiz</a>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="lib/parser-utils.js"></script>
+  <script src="lib/ai-client.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>

@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Qweaz: Eldiru Quiz Capture &amp; List</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="icons/icon48.png" width="24" height="24" alt="" aria-hidden="true" class="brand-icon">
+        <h1>Qweaz</h1>
+      </div>
+
+      <div class="tab-bar" role="tablist" aria-label="Mode ekstensi">
+        <button
+          type="button"
+          id="tabCaptureBtn"
+          class="tab-btn active"
+          role="tab"
+          aria-selected="true"
+          aria-controls="capturePanel"
+        >
+          Ambil
+        </button>
+        <button
+          type="button"
+          id="tabInputBtn"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          aria-controls="inputPanel"
+          tabindex="-1"
+        >
+          Input
+        </button>
+        <button
+          type="button"
+          id="tabAiBtn"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          aria-controls="aiPanel"
+          tabindex="-1"
+        >
+          AI
+        </button>
+      </div>
+    </header>
+
+    <div id="statusBar" class="status-bar" role="status" aria-live="polite">
+      <div id="statusLoading" class="status-line">Mendeteksi halaman Eldiru...</div>
+
+      <div id="statusMessage" class="status-line status-warn hidden"></div>
+
+      <div id="statusReady" class="status-ready hidden">
+        <div class="status-main">
+          <span id="quizTitle" class="status-title">-</span>
+          <span id="statusStats" class="status-stats">0 hal, 0 soal</span>
+        </div>
+        <span id="quizModeChip" class="chip-dark">Quiz</span>
+      </div>
+    </div>
+
+    <div id="aiProgressCard" class="progress-card progress-card-ai hidden" role="status" aria-live="polite">
+      <div class="progress-header">
+        <span id="aiProgressText">Menghubungi AI...</span>
+        <span id="aiProviderBadge" class="chip-dark">AI</span>
+      </div>
+      <div class="progress-track">
+        <div id="aiProgressBar" class="progress-fill progress-fill-indeterminate"></div>
+      </div>
+      <div class="progress-actions">
+        <span id="aiProgressSub" class="collected-info">Memproses soal...</span>
+        <button type="button" id="btnAbortAi" class="btn-outline-sm">Batalkan</button>
+      </div>
+    </div>
+
+    <div id="aiGlobalFeedback" class="feedback-bar hidden" role="status" aria-live="polite"></div>
+
+    <main class="content">
+      <section id="capturePanel" class="tab-panel" role="tabpanel" aria-labelledby="tabCaptureBtn">
+        <div class="feature-card">
+          <div class="card-head">
+            <h2>Semua Halaman Soal</h2>
+            <span id="captureCountChip" class="chip-dark">Siap</span>
+          </div>
+          <p class="card-desc">
+            Otomatis mengambil seluruh halaman soal ke satu halaman gabungan, siap dikirim ke AI, disalin ke Markdown, atau disimpan ke PDF.
+          </p>
+
+          <div class="checkbox-stack">
+            <label class="checkbox-row">
+              <input type="checkbox" id="optAutoAiAfterScan">
+              <span>Langsung jawab dengan AI (<strong id="activeAiLabelInline">Gemini Web</strong>)</span>
+            </label>
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="optDownloadSs">
+              <span>Unduh screenshot semua soal (PNG)</span>
+            </label>
+          </div>
+
+          <div class="context-shortcut-row">
+            <span id="quickContextSummary" class="context-shortcut-text">Konteks materi: Kosong</span>
+            <button type="button" id="btnQuickContext" class="btn-link">+ Konteks</button>
+          </div>
+
+          <div id="sequentialNotice" class="inline-note hidden">
+            <strong>Mode bertahap:</strong> <span id="lockedCountText"></span> soal masih terkunci sebelum dibuka.
+          </div>
+        </div>
+
+        <div id="progressCard" class="progress-card hidden">
+          <div class="progress-header">
+            <span id="progressText">Menyiapkan pemindaian...</span>
+            <span id="progressCount" class="progress-count">0/0</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressBar" class="progress-fill"></div>
+          </div>
+          <div class="progress-actions">
+            <span id="collectedInfo" class="collected-info">0 soal terkumpul</span>
+            <button type="button" id="btnAbort" class="btn-outline-sm">Batalkan</button>
+          </div>
+        </div>
+
+        <div id="scanFeedback" class="feedback-bar hidden" role="status" aria-live="polite"></div>
+
+        <div class="actions">
+          <button type="button" id="btnStartScan" class="btn-primary" disabled>
+            Ambil Semua Soal
+          </button>
+          <div id="resultActions" class="result-actions-stack hidden">
+            <button type="button" id="btnSolveLatestAi" class="btn-accent">
+              Jawab dengan AI
+            </button>
+            <div class="result-actions">
+              <button type="button" id="btnCopyMd" class="btn-outline-accent">
+                Copy MD
+              </button>
+              <button type="button" id="btnOpenLatest" class="btn-text">
+                Lihat Detail
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="inputPanel" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabInputBtn">
+        <div class="feature-card feature-card-input">
+          <div class="card-head">
+            <h2><label for="inputAnswersText">Isi Jawaban Otomatis</label></h2>
+            <div class="card-head-actions">
+              <button type="button" id="btnSolveFromInput" class="btn-link">Jawab AI</button>
+              <button type="button" id="btnClearInput" class="btn-link">Bersihkan</button>
+            </div>
+          </div>
+
+          <textarea
+            id="inputAnswersText"
+            rows="5"
+            placeholder='Tempel respons AI (blok ```json atau daftar 1. a, 2. b), atau klik "Jawab AI" di atas'
+          ></textarea>
+
+          <div class="parse-row">
+            <span id="inputParseStatus" class="parse-status" aria-live="polite">Tempel jawaban AI di atas.</span>
+            <span id="inputCountChip" class="chip-dark">0 jawaban</span>
+          </div>
+
+          <label class="checkbox-row checkbox-row-compact">
+            <input type="checkbox" id="optAutoAdvance" checked>
+            <span>Otomatis lanjut semua halaman (berhenti sebelum Finish)</span>
+          </label>
+        </div>
+
+        <div id="fillProgressCard" class="progress-card hidden">
+          <div class="progress-header">
+            <span id="fillProgressText">Mengisi jawaban...</span>
+            <span id="fillProgressCount" class="progress-count">0/0</span>
+          </div>
+          <div class="progress-track">
+            <div id="fillProgressBar" class="progress-fill"></div>
+          </div>
+          <div class="progress-actions">
+            <span id="fillPagesInfo" class="collected-info">0 halaman diproses</span>
+            <button type="button" id="btnAbortFill" class="btn-outline-sm">Hentikan</button>
+          </div>
+        </div>
+
+        <div id="fillFeedback" class="feedback-bar hidden" role="status" aria-live="polite"></div>
+
+        <div class="actions">
+          <button type="button" id="btnStartFill" class="btn-primary" disabled>
+            Isi Jawaban
+          </button>
+        </div>
+      </section>
+
+      <section id="aiPanel" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabAiBtn">
+        <div class="feature-card">
+          <div class="card-head">
+            <h2>Koneksi AI Langsung</h2>
+            <span id="aiConfigStatusChip" class="chip-dark">Gemini Web</span>
+          </div>
+
+          <div class="provider-switch" role="group" aria-label="Pilih provider AI">
+            <button type="button" id="btnProviderGeminiWeb" class="provider-btn active" data-provider="gemini_web">
+              Gemini Web
+            </button>
+            <button type="button" id="btnProviderGeminiApi" class="provider-btn" data-provider="gemini_api">
+              Gemini API
+            </button>
+            <button type="button" id="btnProviderAgyCli" class="provider-btn" data-provider="agy_cli">
+              AGY CLI
+            </button>
+          </div>
+
+          <div id="aiSectionGeminiWeb" class="ai-section">
+            <p class="field-hint">
+              Menggunakan akun Google Gemini yang sudah login di browser (seperti Coucou Bridge), tanpa API key dan tanpa server tambahan.
+            </p>
+            <div class="field-group">
+              <label for="inputGeminiWebUrl">URL Gemini Web / Room Chat</label>
+              <div class="input-inline">
+                <input
+                  type="url"
+                  id="inputGeminiWebUrl"
+                  placeholder="https://gemini.google.com/app"
+                >
+                <button type="button" id="btnOpenGeminiWeb" class="btn-outline-sm">Buka</button>
+              </div>
+            </div>
+            <div class="checkbox-stack">
+              <label class="checkbox-row checkbox-row-compact">
+                <input type="checkbox" id="optGeminiWebMinimizedPopup" checked>
+                <span>Buka di jendela popup terpisah (minimized)</span>
+              </label>
+              <label class="checkbox-row checkbox-row-compact">
+                <input type="checkbox" id="optGeminiWebAutoClose" checked>
+                <span>Tutup jendela/tab Gemini otomatis setelah selesai</span>
+              </label>
+              <label class="checkbox-row checkbox-row-compact">
+                <input type="checkbox" id="optGeminiWebNewChat" checked>
+                <span>Mulai obrolan baru sebelum mengirim soal</span>
+              </label>
+              <label class="checkbox-row checkbox-row-compact">
+                <input type="checkbox" id="optGeminiWebFocusTab">
+                <span>Fokuskan tab Gemini Web saat memproses</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="aiSectionGeminiApi" class="ai-section hidden">
+            <p class="field-hint">
+              Panggilan REST langsung ke <code>generativelanguage.googleapis.com</code> memakai API key dari Google AI Studio.
+            </p>
+            <div class="field-group">
+              <label for="inputGeminiApiKey">Gemini API Key</label>
+              <div class="input-inline">
+                <input
+                  type="password"
+                  id="inputGeminiApiKey"
+                  autocomplete="off"
+                  placeholder="AIzaSy..."
+                >
+                <button type="button" id="btnToggleApiKey" class="btn-outline-sm">Lihat</button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label for="inputGeminiModel">Model Gemini</label>
+              <input
+                type="text"
+                id="inputGeminiModel"
+                list="geminiModelOptions"
+                placeholder="gemini-2.5-flash"
+              >
+              <datalist id="geminiModelOptions"></datalist>
+            </div>
+            <label class="checkbox-row checkbox-row-compact">
+              <input type="checkbox" id="optGeminiIncludeImages" checked>
+              <span>Kirim lampiran gambar soal (multimodal Base64)</span>
+            </label>
+          </div>
+
+          <div id="aiSectionAgyCli" class="ai-section hidden">
+            <p class="field-hint">
+              Menjalankan <code>agy.exe</code> lewat bridge lokal. Klik <strong>Aktifkan Bridge</strong> di bawah (jalankan <code>bridge\install-native-host.cmd</code> 1x agar tombol bisa menyalakan bridge otomatis).
+            </p>
+            <div class="bridge-control-row">
+              <div class="bridge-status-wrap">
+                <span id="agyBridgeStatusDot" class="status-dot is-off" aria-hidden="true"></span>
+                <span id="agyBridgeStatusText" class="bridge-status-text">Bridge: Mengecek...</span>
+              </div>
+              <button type="button" id="btnToggleAgyBridge" class="btn-bridge">
+                Aktifkan Bridge
+              </button>
+            </div>
+            <div class="field-group">
+              <label for="inputAgyBridgeUrl">URL Bridge Lokal</label>
+              <input
+                type="url"
+                id="inputAgyBridgeUrl"
+                placeholder="http://127.0.0.1:48321"
+              >
+            </div>
+            <div class="field-group">
+              <label for="inputAgyModel">Model AGY CLI</label>
+              <input
+                type="text"
+                id="inputAgyModel"
+                list="agyModelOptions"
+                placeholder="gemini-4-hydrogen-low"
+              >
+              <datalist id="agyModelOptions"></datalist>
+            </div>
+          </div>
+
+          <div class="ai-shared-opts">
+            <label class="checkbox-row checkbox-row-compact">
+              <input type="checkbox" id="optAutoFillAfterSolve">
+              <span>Otomatis isi jawaban ke Eldiru setelah AI selesai</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="contextCard" class="feature-card">
+          <div class="card-head">
+            <h2>+ Konteks Materi Course</h2>
+            <span id="contextSummaryChip" class="chip-dark">Kosong</span>
+          </div>
+          <p class="field-hint">
+            Unggah materi PDF, PPTX, DOCX, teks, atau gambar dari course, atau tempel catatan di bawah agar AI menjawab sesuai materi dosen.
+          </p>
+
+          <label class="checkbox-row checkbox-row-compact">
+            <input type="checkbox" id="optContextEnabled" checked>
+            <span>Sertakan konteks materi saat menjawab soal</span>
+          </label>
+
+          <div class="context-toolbar">
+            <input
+              type="file"
+              id="inputContextFiles"
+              class="hidden"
+              multiple
+              accept=".pdf,.pptx,.docx,.txt,.md,.csv,.json,.xml,.yaml,.yml,.html,.css,.js,.ts,.py,.java,.c,.cpp,.sql,.tex,.png,.jpg,.jpeg,.webp,.gif"
+            >
+            <button type="button" id="btnAddContextFiles" class="btn-bridge">
+              + Upload File Materi
+            </button>
+            <button type="button" id="btnClearContext" class="btn-link">
+              Bersihkan
+            </button>
+          </div>
+
+          <div id="contextFileList" class="context-file-list hidden"></div>
+
+          <div class="field-group context-text-group">
+            <label for="inputContextText">Teks / Catatan Materi Tambahan</label>
+            <textarea
+              id="inputContextText"
+              rows="3"
+              placeholder="Tempel ringkasan materi kuliah, rumus, slide teks, atau instruksi tambahan..."
+            ></textarea>
+          </div>
+
+          <div id="contextFeedback" class="feedback-bar hidden" role="status" aria-live="polite"></div>
+        </div>
+
+        <div id="aiTestFeedback" class="feedback-bar hidden" role="status" aria-live="polite"></div>
+
+        <div class="actions">
+          <div class="result-actions">
+            <button type="button" id="btnTestAi" class="btn-text">
+              Tes Koneksi
+            </button>
+            <button type="button" id="btnSolveFromAiTab" class="btn-accent">
+              Jawab Soal
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="lib/parser-utils.js"></script>
+  <script src="lib/ai-client.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
