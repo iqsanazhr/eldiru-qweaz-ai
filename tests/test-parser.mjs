@@ -1194,7 +1194,15 @@ test('Course context injects notes, extracted PPTX/DOCX text, and PDF attachment
     enabled: true,
     text: 'Fokus pakai definisi dosen.',
     files: [
-      { id: '1', name: 'Pertemuan1.pptx', mimeType: 'application/pptx', size: 100, kind: 'text', textContent: extractedPptx },
+      {
+        id: '1',
+        name: 'Pertemuan1.pptx',
+        mimeType: EldiruAiClient.BINARY_MIME_BY_EXT.pptx,
+        size: 100,
+        kind: 'binary',
+        textContent: extractedPptx,
+        base64Data: 'UEsDBAo='
+      },
       { id: '2', name: 'Modul.pdf', mimeType: 'application/pdf', size: 200, kind: 'binary', base64Data: 'JVBERi0xLjQ=' }
     ]
   });
@@ -1206,14 +1214,26 @@ test('Course context injects notes, extracted PPTX/DOCX text, and PDF attachment
     ]
   };
 
-  const promptWithCtx = EldiruAiClient.buildQuizSolvePrompt(scan, EldiruUtils, ctx);
+  // Gemini Web gets BOTH raw .pptx and .pdf as native file chips
+  const webAtts = EldiruAiClient.getBinaryContextAttachments(ctx, 'gemini_web');
+  assert.equal(webAtts.length, 2);
+  assert.equal(webAtts[0].name, 'Pertemuan1.pptx');
+  assert.equal(webAtts[1].name, 'Modul.pdf');
+
+  // Gemini API gets only PDF in inlineData, and receives extracted .pptx text in prompt
+  const apiAtts = EldiruAiClient.getBinaryContextAttachments(ctx, 'gemini_api');
+  assert.equal(apiAtts.length, 1);
+  assert.equal(apiAtts[0].mimeType, 'application/pdf');
+
+  const promptWithCtx = EldiruAiClient.buildQuizSolvePrompt(scan, EldiruUtils, ctx, 'gemini_api');
   assert.equal(promptWithCtx.includes('KONTEKS / MATERI REFERENSI KULIAH'), true);
   assert.equal(promptWithCtx.includes('Fokus pakai definisi dosen.'), true);
-  assert.equal(promptWithCtx.includes('Pertemuan1.pptx'), true);
+  assert.equal(promptWithCtx.includes('Judul Materi Kuliah'), true);
   assert.equal(promptWithCtx.includes('Modul.pdf'), true);
 
   const req = EldiruAiClient.buildGeminiApiRequest(promptWithCtx, { geminiApiKey: 'AIzaTest', geminiModel: 'gemini-2.5-flash' }, scan, ctx);
   assert.equal(req.body.contents[0].parts.some((p) => p.inlineData?.mimeType === 'application/pdf'), true);
+  assert.equal(req.body.contents[0].parts.some((p) => p.inlineData?.mimeType === EldiruAiClient.BINARY_MIME_BY_EXT.pptx), false);
 
   const disabledPrompt = EldiruAiClient.buildQuizSolvePrompt(scan, EldiruUtils, { ...ctx, enabled: false });
   assert.equal(disabledPrompt.includes('KONTEKS / MATERI REFERENSI KULIAH'), false);

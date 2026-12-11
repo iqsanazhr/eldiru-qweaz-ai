@@ -530,13 +530,17 @@ async function handleStartAiSolve(payload = {}) {
     ? globalThis.EldiruAiClient.normalizeAiConfig({ ...baseConfig, ...payload.configOverride })
     : baseConfig;
   const contextData = await loadAiContext();
-  const binaryAttachments = globalThis.EldiruAiClient.getBinaryContextAttachments(contextData);
+  const binaryAttachments = globalThis.EldiruAiClient.getBinaryContextAttachments(
+    contextData,
+    config.provider
+  );
   const hasCtx = globalThis.EldiruAiClient.hasActiveContext(contextData);
 
   const prompt = globalThis.EldiruAiClient.buildQuizSolvePrompt(
     latestScan,
     globalThis.EldiruUtils,
-    contextData
+    contextData,
+    config.provider
   );
   const solveId = `ai_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const providerLabel = globalThis.EldiruAiClient.PROVIDER_LABELS[config.provider] || config.provider;

@@ -347,11 +347,30 @@
     return null;
   }
 
-  async function waitForChipMount(beforeChips, waitMs = 2500) {
+  function hasFilenameInInputArea(filenames) {
+    if (!Array.isArray(filenames) || filenames.length === 0) return false;
+    const area =
+      document.querySelector('input-area-v2, .input-area-container, uploader, fieldset') ||
+      document.body;
+    const text = (area?.innerText || area?.textContent || '').toLowerCase();
+    if (!text) return false;
+    return filenames.some((name) => {
+      const stem = String(name || '').replace(/\.[^.]+$/, '').trim().toLowerCase();
+      if (stem.length < 4) return false;
+      const prefix = stem.slice(0, Math.min(12, stem.length));
+      return text.includes(prefix);
+    });
+  }
+
+  async function waitForChipMount(beforeChips, filenames = [], waitMs = 2500) {
     const deadline = Date.now() + waitMs;
     while (Date.now() < deadline) {
       if (abortRequested) throw new Error('Proses Gemini Web dibatalkan.');
-      if (countAttachedFileChips() > beforeChips || isAttachmentUploading()) {
+      if (
+        countAttachedFileChips() > beforeChips ||
+        isAttachmentUploading() ||
+        hasFilenameInInputArea(filenames)
+      ) {
         return true;
       }
       await sleep(150);
@@ -367,6 +386,7 @@
       .map((a) => base64ToFile(a.base64Data, a.name, a.mimeType));
     if (files.length === 0) return;
 
+    const filenames = files.map((f) => f.name);
     const beforeChips = countAttachedFileChips();
     const dt = new DataTransfer();
     for (const file of files) {
@@ -382,7 +402,7 @@
         fileInput.files = dt.files;
         fileInput.dispatchEvent(new Event('input', { bubbles: true }));
         fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-        mounted = await waitForChipMount(beforeChips, 2200);
+        mounted = await waitForChipMount(beforeChips, filenames, 2200);
       } catch (_) {
         mounted = false;
       }
@@ -398,7 +418,7 @@
           clipboardData: dt
         });
         (editor || document.body).dispatchEvent(pasteEvt);
-        mounted = await waitForChipMount(beforeChips, 1800);
+        mounted = await waitForChipMount(beforeChips, filenames, 1800);
       } catch (_) {
         mounted = false;
       }
@@ -407,13 +427,16 @@
     // Strategy 3: Drag & Drop events across Gemini Web dropzone containers
     if (!mounted) {
       const dropTargets = [
+        document.querySelector('[xap-file-dropzone]'),
         document.querySelector('uploader'),
         document.querySelector('input-area-v2'),
         document.querySelector('.input-area-container'),
         document.querySelector('chat-window'),
         editor?.closest?.('rich-textarea'),
         editor,
-        document.body
+        document.querySelector('main'),
+        document.body,
+        document
       ].filter(Boolean);
 
       const seenTargets = new Set();
@@ -432,7 +455,7 @@
             // Ignore DragEvent constructor restrictions
           }
         }
-        mounted = await waitForChipMount(beforeChips, 1600);
+        mounted = await waitForChipMount(beforeChips, filenames, 1600);
         if (mounted) break;
       }
     }
@@ -444,11 +467,11 @@
         sendProgress(solveId, `Mengunggah ${files.length} file materi ke Gemini Web...`);
       }
       const uploadDeadline = Date.now() + 35000;
-      await sleep(1000);
+      await sleep(1200);
       while (Date.now() < uploadDeadline) {
         if (abortRequested) throw new Error('Proses Gemini Web dibatalkan.');
         if (!isAttachmentUploading()) {
-          await sleep(600);
+          await sleep(700);
           if (!isAttachmentUploading()) break;
         }
         await sleep(300);
