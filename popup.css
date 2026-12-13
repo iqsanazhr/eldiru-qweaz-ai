@@ -26,6 +26,7 @@
   --warn-ink: #b45309;
   --warn-bg: #fffbeb;
   --warn-border: #fde68a;
+  --radius-shell: 22px;
   --radius-card: 20px;
   --radius-control: 12px;
   --radius-pill: 999px;
@@ -40,21 +41,45 @@
   box-sizing: border-box;
 }
 
-/* Explicit width prevents Chrome/Edge popup from shrinking under 100vw */
-html,
-body {
-  width: 420px;
-  min-width: 420px;
+/* Explicit width on html prevents Chrome/Edge popup shrink; body uses 100% so scrollbar never causes X-overflow */
+html {
+  width: 428px;
+  min-width: 428px;
   margin: 0;
+  background: #eaf1ff;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(42, 91, 196, 0.28) #eaf1ff;
 }
 
 body {
-  padding: 0;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 9px;
+  overflow-x: hidden;
   font-family: 'Plus Jakarta Sans', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   font-size: 13px;
   line-height: 1.45;
   color: var(--ink);
-  background: var(--bg-canvas);
+  background: linear-gradient(155deg, #e2ecff 0%, #eef4ff 48%, #f4f7fc 100%);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #eaf1ff;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(42, 91, 196, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(42, 91, 196, 0.48);
 }
 
 button:not(:disabled),
@@ -81,6 +106,11 @@ input[type="checkbox"]:not(:disabled) {
   position: relative;
   min-height: 100%;
   background: var(--bg-canvas);
+  border-radius: var(--radius-shell);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 12px 30px rgba(20, 51, 82, 0.12),
+    0 2px 8px rgba(42, 91, 196, 0.08);
   overflow: hidden;
 }
 
