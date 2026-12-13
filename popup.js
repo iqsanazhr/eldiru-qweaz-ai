@@ -953,6 +953,11 @@
       visibleItems.length > 0 && visibleItems.every((item) => selectedEldiruMaterialIds.has(item.id));
     els.btnSelectAllEldiruMaterials.textContent = allVisibleSelected ? 'Batal Pilih' : 'Pilih Semua';
     els.btnSelectAllEldiruMaterials.disabled = isEldiruMaterialsBusy || visibleItems.length === 0;
+
+    // Keep every rendered checkbox synchronized with busy state so none stay stuck disabled (red not-allowed cursor)
+    els.eldiruMaterialList.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+      cb.disabled = isEldiruMaterialsBusy;
+    });
   }
 
   function renderEldiruMaterialPicker() {
@@ -1110,6 +1115,7 @@
       eldiruSourceTabId = res.tabId || activeTabId;
       selectedEldiruMaterialIds = new Set();
       els.inputEldiruMaterialSearch.value = '';
+      isEldiruMaterialsBusy = false;
       renderEldiruMaterialPicker();
 
       if ((eldiruCourseData.totalItems || 0) === 0) {
