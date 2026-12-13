@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  const BRIDGE_VERSION = 6;
+  const BRIDGE_VERSION = 7;
   if (globalThis.__QWEAZ_GEMINI_WEB_BRIDGE_VERSION__ === BRIDGE_VERSION) {
     return;
   }
