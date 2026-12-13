@@ -584,16 +584,16 @@ input[type="checkbox"]:not(:disabled) {
 }
 
 .ai-progress-log {
-  margin-top: 8px;
-  padding: 7px 9px;
+  margin-top: 9px;
+  padding: 7px 10px;
   border-radius: 10px;
   border: 1px solid rgba(20, 51, 82, 0.08);
   background: var(--surface-soft-blue);
   font-family: ui-monospace, Consolas, monospace;
   font-size: 10.5px;
-  line-height: 1.48;
+  line-height: 1.5;
   color: var(--ink-muted);
-  max-height: 64px;
+  max-height: 70px;
   overflow-y: auto;
   white-space: pre-wrap;
   word-break: break-word;
@@ -620,10 +620,11 @@ input[type="checkbox"]:not(:disabled) {
 
 .progress-track {
   width: 100%;
-  height: 7px;
-  background: #e2e8f0;
+  height: 8px;
+  background: #e5e9f2;
   border-radius: var(--radius-pill);
   overflow: hidden;
+  position: relative;
 }
 
 .progress-fill {
@@ -633,22 +634,60 @@ input[type="checkbox"]:not(:disabled) {
   transition: width 0.2s var(--ease-emil);
 }
 
+/* Codex / cosmic aurora flowing shimmer loading bar */
 .progress-fill-indeterminate {
-  width: 46%;
+  position: relative;
+  width: 100%;
+  height: 100%;
   border-radius: var(--radius-pill);
-  animation: qweazIndeterminate 1.5s ease-in-out infinite;
+  overflow: hidden;
+  background: linear-gradient(
+    90deg,
+    #2a5bc4 0%,
+    #437cef 22%,
+    #6d5bf2 50%,
+    #9262f8 72%,
+    #437cef 88%,
+    #2a5bc4 100%
+  );
+  background-size: 240% 100%;
+  animation: codexAuroraFlow 2.6s linear infinite;
+  box-shadow: 0 0 10px rgba(91, 108, 240, 0.35);
 }
 
-@keyframes qweazIndeterminate {
-  0% {
-    transform: translateX(-25%);
-  }
-  50% {
-    transform: translateX(135%);
-  }
-  100% {
-    transform: translateX(-25%);
-  }
+.progress-fill-indeterminate::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 15%,
+    rgba(255, 255, 255, 0.12) 38%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(255, 255, 255, 0.12) 62%,
+    transparent 85%
+  );
+  background-size: 220% 100%;
+  animation: codexSheen 2.1s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.progress-fill-indeterminate::after {
+  content: '';
+  position: absolute;
+  inset: -3px -20px;
+  background-image:
+    radial-gradient(1.2px 1.2px at 18px 6px, rgba(255, 255, 255, 0.9), transparent 70%),
+    radial-gradient(1px 1px at 56px 9px, rgba(255, 255, 255, 0.78), transparent 70%),
+    radial-gradient(1.3px 1.3px at 98px 5px, rgba(255, 255, 255, 0.92), transparent 70%),
+    radial-gradient(1.1px 1.1px at 140px 8px, rgba(255, 255, 255, 0.8), transparent 70%),
+    radial-gradient(1.2px 1.2px at 182px 6px, rgba(255, 255, 255, 0.88), transparent 70%);
+  background-size: 210px 14px;
+  background-repeat: repeat-x;
+  animation:
+    codexStarDrift 9s linear infinite,
+    codexStarTwinkle 2s ease-in-out infinite alternate;
+  pointer-events: none;
 }
 
 .progress-actions {
@@ -1811,7 +1850,9 @@ input[type="checkbox"]:not(:disabled) {
   .btn-bridge {
     transition: none;
   }
-  .progress-fill-indeterminate {
+  .progress-fill-indeterminate,
+  .progress-fill-indeterminate::before,
+  .progress-fill-indeterminate::after {
     animation: none;
     width: 100%;
   }

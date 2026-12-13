@@ -1381,7 +1381,7 @@
         els.aiProgressLog.classList.add('hidden');
       }
 
-      els.aiProgressBar.style.width = '45%';
+      els.aiProgressBar.style.width = '100%';
       return;
     }
 
