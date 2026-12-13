@@ -1,6 +1,6 @@
-# Qweaz: Eldiru Quiz Capture & List
+# Eldiru Qweaz — AI Quiz Assistant
 
-Ekstensi browser Manifest V3 (Google Chrome, Microsoft Edge, dan Brave) untuk mengambil seluruh halaman soal quiz **Eldiru Unsoed** (Moodle) menjadi satu tampilan gabungan, mengunduh tangkapan layar penuh (PNG) atau PDF, mengekspor daftar soal ke Markdown/JSON/HTML, serta mengisi jawaban secara otomatis melalui tab **Input**.
+Ekstensi browser Manifest V3 (Microsoft Edge, Google Chrome, dan Brave) beridentitas resmi **Eldiru** untuk memindai seluruh halaman soal quiz **Eldiru Unsoed** (Moodle), menjawab otomatis melalui **Mode Simple 1-klik** (`Ambil → Jawab AI → Isi Jawaban`), menghubungkan langsung **Gemini Web** (di tab browser yang sama / popup), **Gemini API Key**, atau **AGY CLI**, serta melampirkan **+ Konteks Materi Course** (PDF, PPT/PPTX, DOCX, teks, gambar).
 
 Dirancang agar Anda tidak perlu membuka halaman dan melakukan screenshot satu per satu, baik pada pengaturan 1 soal per halaman, 10 soal per halaman, maupun mode review.
 
@@ -111,20 +111,19 @@ git clone https://github.com/iqsanazhr/eldiru-qweaz-ai.git
 3. Centang **Unduh screenshot semua soal (PNG)** bila ingin mengunduh gambar PNG penuh setelah pemindaian, atau biarkan tidak dicentang untuk membuka viewer secara manual lewat tombol.
 4. Klik **Ambil Semua Soal**. Setelah selesai, klik **Copy MD** untuk langsung menyalin Markdown, atau klik **Lihat Detail** untuk masuk ke tampilan gabungan.
 
-### B. Alur Ekspor Markdown ke AI lalu Mode Input
-1. **Langsung via Tab AI (Terintegrasi — 3 Mode + Konteks Materi):**
-   - Buka tab **AI** di popup Qweaz dan pilih salah satu penyedia:
-     - **Gemini Web (seperti Coucou Bridge):** memakai sesi akun Google Gemini yang sudah login di browser (`https://gemini.google.com/app` atau URL room tertentu), tanpa API key dan tanpa server tambahan. Mendukung mode **jendela popup terpisah (minimized)** dan **tutup otomatis setelah selesai**.
+### B. Alur Mode Simple (1-Klik) & Koneksi AI
+1. **Mode Simple 1-Klik (`Ambil → Jawab AI → Isi Auto`):**
+   - Buka halaman pengerjaan quiz Eldiru (`attempt.php`), buka popup **Eldiru Qweaz**, lalu klik **Mulai Mode Simple**.
+   - Ekstensi otomatis memindai seluruh halaman soal, mengirimkannya ke provider AI terpilih (beserta konteks materi course bila aktif), mem-parse JSON murni, lalu mengisi seluruh halaman jawaban secara otomatis (**selalu berhenti aman sebelum tombol Finish attempt**).
+2. **Langsung via Tab AI (Terintegrasi — 3 Provider + Konteks Materi):**
+   - Buka tab **AI** di popup dan pilih salah satu penyedia:
+     - **Gemini Web (seperti Coucou Bridge):** memakai akun Google Gemini yang sudah login di browser tanpa API key & tanpa server tambahan, dengan 3 pilihan posisi tab: **Tab Sama** (tab latar di jendela browser yang sama dengan Eldiru), **Tab Fokus**, atau **Popup Mini** (minimized), plus opsi tutup otomatis.
      - **Gemini API:** memanggil REST API Google Gemini langsung memakai API key dari Google AI Studio (mendukung strict JSON `responseMimeType: "application/json"` serta pengiriman gambar soal & lampiran PDF secara multimodal).
      - **AGY CLI:** menjalankan Antigravity CLI lokal (`agy.exe`) melalui bridge lokal (`http://127.0.0.1:48321`). Jalankan `bridge/install-native-host.cmd` sekali agar tombol **Aktifkan Bridge** / **Matikan Bridge** dapat mengontrol bridge langsung dari popup (atau jalankan `bridge/start-agy-bridge.cmd` secara manual).
-   - **+ Konteks Materi Course:** unggah file materi kuliah (`.pdf`, `.pptx`, `.docx`, `.txt`, `.md`, kode, atau gambar) dan/atau tempel catatan dosen agar AI menjawab mengacu pada materi course.
+   - **+ Konteks Materi Course:** unggah file materi kuliah (`.pdf`, `.ppt`, `.pptx`, `.docx`, `.txt`, `.md`, kode, atau gambar) dan/atau tempel catatan dosen agar AI menjawab mengacu pada materi course (file `.pptx`/`.ppt`/`.docx`/`.pdf` hingga 20 MB langsung terlampir sebagai chip file asli di Gemini Web).
    - **Strict JSON-Only Output:** prompt dan pengaturan API memaksa AI mengembalikan JSON murni `{"answers": {...}}` tanpa teks pembuka/penjelasan agar proses lebih cepat dan langsung ter-parse rapi di tab **Input**.
-   - Klik **Tes Koneksi** untuk memastikan kesiapan dan memuat daftar model terbaru.
-   - Centang **Langsung jawab dengan AI** di tab **Ambil** (atau klik tombol **Jawab dengan AI** setelah scan selesai). Hasil respons AI otomatis masuk ke tab **Input** dan siap diisi (atau otomatis terisi jika opsi *Otomatis isi jawaban ke Eldiru setelah AI selesai* diaktifkan, tetap berhenti aman sebelum *Finish attempt*).
-2. **Manual (Copy-Paste):**
-   - Setelah pemindaian selesai di popup, klik **Copy MD** (atau buka **Lihat Detail** lalu pilih menu **Ekspor** > **Salin Markdown (+ Prompt AI)**).
-   - Tempelkan hasil Markdown ke AI pilihan Anda, lalu tempel respons AI kembali ke tab **Input** dan klik **Isi Jawaban**.
-   - Periksa kembali semua jawaban yang sudah terisi sebelum menekan tombol *Finish attempt* di Eldiru.
+3. **Manual (Copy-Paste):**
+   - Klik **Ambil Soal Saja**, lalu **Copy MD** (atau buka **Lihat Detail** > **Ekspor** > **Salin Markdown (+ Prompt AI)**), tempel respons AI di tab **Input**, lalu klik **Isi Jawaban**.
 
 ---
 

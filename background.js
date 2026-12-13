@@ -179,10 +179,29 @@ async function createMinimizedGeminiPopup(targetUrl) {
   };
 }
 
-async function ensureGeminiWebTab(config) {
-  const targetUrl = config.geminiWebUrl || 'https://gemini.google.com/app';
+async function resolveHostWindowId(preferredTabId) {
+  if (preferredTabId !== null && preferredTabId !== undefined) {
+    try {
+      const tab = await chrome.tabs.get(preferredTabId);
+      if (tab?.windowId !== undefined) return tab.windowId;
+    } catch (_) {
+      // Fall back to last focused normal browser window
+    }
+  }
+  try {
+    const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] });
+    if (win?.id !== undefined) return win.id;
+  } catch (_) {
+    // Let chrome.tabs.create use default window
+  }
+  return undefined;
+}
 
-  if (config.geminiWebMinimizedPopup && !config.geminiWebFocusTab) {
+async function ensureGeminiWebTab(config, sourceTabId = null) {
+  const targetUrl = config.geminiWebUrl || 'https://gemini.google.com/app';
+  const webMode = config.geminiWebWindowMode || 'same_window_bg';
+
+  if (webMode === 'minimized_popup') {
     const created = await createMinimizedGeminiPopup(targetUrl);
     await chrome.scripting.executeScript({
       target: { tabId: created.tab.id },
@@ -192,16 +211,27 @@ async function ensureGeminiWebTab(config) {
     return created;
   }
 
-  const existingTabs = await chrome.tabs.query({ url: 'https://gemini.google.com/*' });
+  const shouldFocus = webMode === 'focus_tab';
+  const hostWindowId = await resolveHostWindowId(sourceTabId);
+  const queryFilter =
+    hostWindowId !== undefined
+      ? { url: 'https://gemini.google.com/*', windowId: hostWindowId }
+      : { url: 'https://gemini.google.com/*' };
+
+  const existingTabs = await chrome.tabs.query(queryFilter);
   let tab = existingTabs.find((t) => t.id && !t.discarded) || existingTabs[0] || null;
   let createdNew = false;
   let ownedTabId = null;
 
   if (!tab || !tab.id) {
-    tab = await chrome.tabs.create({
+    const createOpts = {
       url: targetUrl,
-      active: Boolean(config.geminiWebFocusTab)
-    });
+      active: shouldFocus
+    };
+    if (hostWindowId !== undefined) {
+      createOpts.windowId = hostWindowId;
+    }
+    tab = await chrome.tabs.create(createOpts);
     createdNew = true;
     ownedTabId = tab.id;
     await waitForTabComplete(tab.id, 25000);
@@ -211,11 +241,11 @@ async function ensureGeminiWebTab(config) {
     if (customRoomMatch && !String(tab.url || '').includes(customRoomMatch[1])) {
       await chrome.tabs.update(tab.id, {
         url: targetUrl,
-        active: Boolean(config.geminiWebFocusTab)
+        active: shouldFocus
       });
       await waitForTabComplete(tab.id, 25000);
       await sleep(900);
-    } else if (config.geminiWebFocusTab) {
+    } else if (shouldFocus) {
       await chrome.tabs.update(tab.id, { active: true });
     }
   }
@@ -438,14 +468,17 @@ async function solveWithAgyCli(prompt, config, attachments, signal) {
   };
 }
 
-async function solveWithGeminiWeb(solveId, prompt, config, attachments = []) {
+async function solveWithGeminiWeb(solveId, prompt, config, attachments = [], sourceTabId = null) {
+  const webMode = config.geminiWebWindowMode || 'same_window_bg';
   activeAi.statusText =
-    config.geminiWebMinimizedPopup && !config.geminiWebFocusTab
+    webMode === 'minimized_popup'
       ? 'Membuka jendela popup Gemini Web (minimized)...'
-      : 'Menghubungkan ke tab Gemini Web...';
+      : webMode === 'focus_tab'
+        ? 'Membuka tab Gemini Web di jendela ini...'
+        : 'Membuka tab latar Gemini Web di jendela browser yang sama...';
   broadcastAiUpdate();
 
-  const session = await ensureGeminiWebTab(config);
+  const session = await ensureGeminiWebTab(config, sourceTabId);
   const { tab, ownedWindowId, ownedTabId, createdNew } = session;
   activeAi.geminiTabId = tab.id;
   activeAi.ownedGeminiWindowId = ownedWindowId;
@@ -602,7 +635,13 @@ async function handleStartAiSolve(payload = {}) {
           activeAiAbortController.signal
         );
       } else {
-        result = await solveWithGeminiWeb(solveId, prompt, config, binaryAttachments);
+        result = await solveWithGeminiWeb(
+          solveId,
+          prompt,
+          config,
+          binaryAttachments,
+          activeAi.tabId
+        );
       }
 
       if (activeAi.solveId !== solveId || activeAi.status !== 'running') {
@@ -966,9 +1005,11 @@ async function finalizeScan(scanId, meta) {
     activeScan.collectedCount = sortedQuestions.length;
     activeScan.statusText = ssEnabled
       ? 'Selesai. Membuka halaman untuk mengunduh screenshot...'
-      : autoAi
-        ? `Scan selesai (${sortedQuestions.length} soal). Mengirim otomatis ke AI...`
-        : `Selesai! ${sortedQuestions.length} soal siap dibuka.`;
+      : autoAction === 'ai-fill'
+        ? `Scan selesai (${sortedQuestions.length} soal). Lanjut jawab AI & isi otomatis...`
+        : autoAi
+          ? `Scan selesai (${sortedQuestions.length} soal). Mengirim otomatis ke AI...`
+          : `Selesai! ${sortedQuestions.length} soal siap dibuka.`;
     broadcastScanUpdate();
   }
 
@@ -976,9 +1017,12 @@ async function finalizeScan(scanId, meta) {
     const viewerUrl = chrome.runtime.getURL('viewer.html?autoss=1');
     await chrome.tabs.create({ url: viewerUrl });
   } else if (autoAi && sortedQuestions.length > 0) {
+    const storedPrefs = await chrome.storage.local.get(['eldiruPopupPrefs']).catch(() => ({}));
+    const autoAdvance = storedPrefs?.eldiruPopupPrefs?.autoAdvance !== false;
     handleStartAiSolve({
       tabId: scanTabId,
-      autoFill: autoAction === 'ai-fill' ? true : undefined
+      autoFill: autoAction === 'ai-fill' ? true : undefined,
+      autoAdvance
     }).catch(() => {});
   }
 }

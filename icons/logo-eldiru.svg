@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+    <linearGradient id="eldiruBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" rx="22" fill="url(#eldiruBlue)"/>
+  
+  <!-- Stylized Academic 'E' Network Nodes (Refined Balance & Padding) -->
+  <!-- Connecting Lines (Sleek 3.5px stroke) -->
+  <!-- Vertical spine -->
+  <line x1="34" y1="30" x2="34" y2="70" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Top arm -->
+  <line x1="34" y1="30" x2="66" y2="30" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Middle arm -->
+  <line x1="34" y1="50" x2="55" y2="50" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>
+  <!-- Bottom arm -->
+  <line x1="34" y1="70" x2="66" y2="70" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+
+  <!-- Left vertical spine nodes -->
+  <circle cx="34" cy="30" r="5.5" fill="#FFFFFF"/>
+  <circle cx="34" cy="50" r="4.2" fill="#FFFFFF"/>
+  <circle cx="34" cy="70" r="5.5" fill="#FFFFFF"/>
+  
+  <!-- Horizontal branch nodes (E arms) -->
+  <circle cx="66" cy="30" r="5" fill="#FFFFFF"/>
+  <circle cx="55" cy="50" r="4.2" fill="#FFFFFF"/>
+  <circle cx="66" cy="70" r="5" fill="#FFFFFF"/>
+</svg>

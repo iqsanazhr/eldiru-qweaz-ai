@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Eldiru Quiz Capture & List",
-  "version": "1.1.0",
-  "description": "Kumpulkan semua halaman soal quiz Eldiru / Moodle, jawab otomatis via Gemini Web, Gemini API Key, atau AGY CLI, lalu isi ke Mode Input.",
+  "name": "Eldiru Qweaz — AI Quiz Assistant",
+  "version": "1.2.0",
+  "description": "Ekstensi Eldiru / Moodle dengan Mode Simple 1-klik (Ambil → Jawab AI → Isi), dukungan Gemini Web (tab sama / popup), Gemini API, AGY CLI, dan konteks materi course.",
   "permissions": [
     "activeTab",
     "scripting",

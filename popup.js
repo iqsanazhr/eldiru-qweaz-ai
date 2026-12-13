@@ -10,6 +10,15 @@
 
   const TAB_ORDER = ['capture', 'input', 'ai'];
 
+  const GEMINI_WEB_MODE_HINTS = {
+    same_window_bg:
+      'Berjalan di tab latar pada jendela browser yang sama dengan Eldiru (tidak membuka jendela baru / app desktop).',
+    focus_tab:
+      'Membuka atau memakai tab Gemini di jendela browser yang sama dan langsung memfokuskannya agar proses terlihat live.',
+    minimized_popup:
+      'Membuka Gemini di jendela popup terpisah dalam keadaan minimized di taskbar Windows.'
+  };
+
   let activeTabId = null;
   let detectedData = null;
   let parsedInput = { ok: false, count: 0, answers: {}, formatDetected: 'none', error: '' };
@@ -42,9 +51,11 @@
     aiProgressSub: document.getElementById('aiProgressSub'),
     btnAbortAi: document.getElementById('btnAbortAi'),
     aiGlobalFeedback: document.getElementById('aiGlobalFeedback'),
+    simpleProviderChip: document.getElementById('simpleProviderChip'),
+    activeAiLabelInline: document.getElementById('activeAiLabelInline'),
+    btnSimpleRun: document.getElementById('btnSimpleRun'),
     captureCountChip: document.getElementById('captureCountChip'),
     optAutoAiAfterScan: document.getElementById('optAutoAiAfterScan'),
-    activeAiLabelInline: document.getElementById('activeAiLabelInline'),
     optDownloadSs: document.getElementById('optDownloadSs'),
     quickContextSummary: document.getElementById('quickContextSummary'),
     btnQuickContext: document.getElementById('btnQuickContext'),
@@ -83,12 +94,14 @@
     aiSectionGeminiWeb: document.getElementById('aiSectionGeminiWeb'),
     aiSectionGeminiApi: document.getElementById('aiSectionGeminiApi'),
     aiSectionAgyCli: document.getElementById('aiSectionAgyCli'),
+    btnWebModeSameBg: document.getElementById('btnWebModeSameBg'),
+    btnWebModeFocus: document.getElementById('btnWebModeFocus'),
+    btnWebModePopup: document.getElementById('btnWebModePopup'),
+    geminiWebModeHint: document.getElementById('geminiWebModeHint'),
     inputGeminiWebUrl: document.getElementById('inputGeminiWebUrl'),
     btnOpenGeminiWeb: document.getElementById('btnOpenGeminiWeb'),
-    optGeminiWebMinimizedPopup: document.getElementById('optGeminiWebMinimizedPopup'),
     optGeminiWebAutoClose: document.getElementById('optGeminiWebAutoClose'),
     optGeminiWebNewChat: document.getElementById('optGeminiWebNewChat'),
-    optGeminiWebFocusTab: document.getElementById('optGeminiWebFocusTab'),
     inputGeminiApiKey: document.getElementById('inputGeminiApiKey'),
     btnToggleApiKey: document.getElementById('btnToggleApiKey'),
     inputGeminiModel: document.getElementById('inputGeminiModel'),
@@ -250,6 +263,7 @@
     const providerLabel = getProviderLabel(aiConfig?.provider || 'gemini_web');
 
     els.activeAiLabelInline.textContent = providerLabel;
+    els.simpleProviderChip.textContent = providerLabel;
     els.aiConfigStatusChip.textContent = providerLabel;
     els.btnSolveLatestAi.textContent = isAiRunning
       ? `Memproses (${providerLabel})...`
@@ -257,6 +271,20 @@
     els.btnSolveLatestAi.disabled = !canSolve;
     els.btnSolveFromInput.disabled = !canSolve;
     els.btnSolveFromAiTab.disabled = !canSolve;
+  }
+
+  function renderGeminiWebMode(mode) {
+    const active = GEMINI_WEB_MODE_HINTS[mode] ? mode : 'same_window_bg';
+    els.btnWebModeSameBg.classList.toggle('active', active === 'same_window_bg');
+    els.btnWebModeFocus.classList.toggle('active', active === 'focus_tab');
+    els.btnWebModePopup.classList.toggle('active', active === 'minimized_popup');
+    els.geminiWebModeHint.textContent = GEMINI_WEB_MODE_HINTS[active];
+  }
+
+  function getSelectedGeminiWebMode() {
+    if (els.btnWebModeFocus.classList.contains('active')) return 'focus_tab';
+    if (els.btnWebModePopup.classList.contains('active')) return 'minimized_popup';
+    return 'same_window_bg';
   }
 
   function renderProviderSections(provider) {
@@ -279,12 +307,11 @@
   function applyAiConfigToForm(cfg) {
     aiConfig = globalThis.EldiruAiClient.normalizeAiConfig(cfg);
     renderProviderSections(aiConfig.provider);
+    renderGeminiWebMode(aiConfig.geminiWebWindowMode);
 
     els.inputGeminiWebUrl.value = aiConfig.geminiWebUrl;
-    els.optGeminiWebMinimizedPopup.checked = aiConfig.geminiWebMinimizedPopup;
     els.optGeminiWebAutoClose.checked = aiConfig.geminiWebAutoClose;
     els.optGeminiWebNewChat.checked = aiConfig.geminiWebNewChat;
-    els.optGeminiWebFocusTab.checked = aiConfig.geminiWebFocusTab;
 
     els.inputGeminiApiKey.value = aiConfig.geminiApiKey;
     els.inputGeminiModel.value = aiConfig.geminiModel;
@@ -308,10 +335,9 @@
       ...(aiConfig || {}),
       provider: activeProvider,
       geminiWebUrl: els.inputGeminiWebUrl.value,
-      geminiWebMinimizedPopup: els.optGeminiWebMinimizedPopup.checked,
+      geminiWebWindowMode: getSelectedGeminiWebMode(),
       geminiWebAutoClose: els.optGeminiWebAutoClose.checked,
       geminiWebNewChat: els.optGeminiWebNewChat.checked,
-      geminiWebFocusTab: els.optGeminiWebFocusTab.checked,
       geminiApiKey: els.inputGeminiApiKey.value,
       geminiModel: els.inputGeminiModel.value,
       geminiIncludeImages: els.optGeminiIncludeImages.checked,
@@ -668,6 +694,8 @@
     els.statusMessage.classList.remove('hidden');
     els.captureCountChip.textContent = 'Siap';
     els.btnStartScan.disabled = true;
+    els.btnSimpleRun.disabled = true;
+    els.btnSimpleRun.textContent = 'Mulai Mode Simple';
     detectedData = { isQuizPage: false, mode: 'none' };
     updateInputButtonState();
   }
@@ -682,7 +710,7 @@
     const totalQ = data.totalNavQuestions || data.currentPageQuestionCount || 0;
 
     els.quizTitle.textContent = data.quizTitle || 'Quiz Eldiru';
-    els.statusStats.textContent = `${pageCount} hal, ${totalQ} soal`;
+    els.statusStats.textContent = `${pageCount} hal • ${totalQ} soal`;
     els.quizModeChip.textContent = MODE_LABELS[data.mode] || 'Quiz';
     els.captureCountChip.textContent = totalQ > 0 ? `${totalQ} soal` : 'Siap';
 
@@ -695,6 +723,8 @@
 
     const canScan = pageCount > 0 || data.currentPageQuestionCount > 0;
     els.btnStartScan.disabled = !canScan;
+    els.btnSimpleRun.disabled = !canScan;
+    els.btnSimpleRun.textContent = totalQ > 0 ? `Mulai Mode Simple (${totalQ} Soal)` : 'Mulai Mode Simple';
     updateInputButtonState();
   }
 
@@ -705,6 +735,7 @@
         ((detectedData.pages && detectedData.pages.length > 0) || detectedData.currentPageQuestionCount > 0)
     );
     els.btnStartScan.disabled = isRunning || !canScan;
+    els.btnSimpleRun.disabled = isRunning || !canScan;
   }
 
   function renderScanState(scan) {
@@ -884,20 +915,30 @@
       .catch(() => {});
   }
 
-  async function startScan() {
+  async function startScan(overrideAction = null) {
     if (!activeTabId) return;
     savePreferences();
-    await persistAiConfig();
+    const cfg = await persistAiConfig();
+
+    if (overrideAction === 'ai-fill' && cfg.provider === 'gemini_api' && !cfg.geminiApiKey) {
+      switchTab('ai');
+      els.aiTestFeedback.textContent = 'Isi Gemini API Key terlebih dahulu sebelum menjalankan Mode Simple.';
+      els.aiTestFeedback.className = 'feedback-bar feedback-warn';
+      els.inputGeminiApiKey.focus();
+      return;
+    }
 
     els.scanFeedback.classList.add('hidden');
     els.aiGlobalFeedback.classList.add('hidden');
     setScanButtonState(true);
 
-    let autoAction = 'view';
-    if (els.optAutoAiAfterScan.checked) {
-      autoAction = 'ai';
-    } else if (els.optDownloadSs.checked) {
-      autoAction = 'ss';
+    let autoAction = overrideAction || 'view';
+    if (!overrideAction) {
+      if (els.optAutoAiAfterScan.checked) {
+        autoAction = 'ai';
+      } else if (els.optDownloadSs.checked) {
+        autoAction = 'ss';
+      }
     }
 
     const res = await chrome.runtime.sendMessage({
@@ -1100,7 +1141,8 @@
       els.inputAnswersText.focus();
     });
 
-    els.btnStartScan.addEventListener('click', startScan);
+    els.btnSimpleRun.addEventListener('click', () => startScan('ai-fill'));
+    els.btnStartScan.addEventListener('click', () => startScan());
     els.btnQuickContext.addEventListener('click', () => {
       switchTab('ai');
       els.contextCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1164,16 +1206,16 @@
       persistAiConfig().then(() => refreshAgyBridgeStatus());
     });
 
-    els.optGeminiWebMinimizedPopup.addEventListener('change', () => {
-      if (els.optGeminiWebMinimizedPopup.checked) {
-        els.optGeminiWebFocusTab.checked = false;
-      }
+    els.btnWebModeSameBg.addEventListener('click', () => {
+      renderGeminiWebMode('same_window_bg');
       persistAiConfig();
     });
-    els.optGeminiWebFocusTab.addEventListener('change', () => {
-      if (els.optGeminiWebFocusTab.checked) {
-        els.optGeminiWebMinimizedPopup.checked = false;
-      }
+    els.btnWebModeFocus.addEventListener('click', () => {
+      renderGeminiWebMode('focus_tab');
+      persistAiConfig();
+    });
+    els.btnWebModePopup.addEventListener('click', () => {
+      renderGeminiWebMode('minimized_popup');
       persistAiConfig();
     });
 
@@ -1186,10 +1228,8 @@
 
     const autoSaveFields = [
       els.inputGeminiWebUrl,
-      els.optGeminiWebMinimizedPopup,
       els.optGeminiWebAutoClose,
       els.optGeminiWebNewChat,
-      els.optGeminiWebFocusTab,
       els.inputGeminiApiKey,
       els.inputGeminiModel,
       els.optGeminiIncludeImages,

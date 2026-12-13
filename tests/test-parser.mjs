@@ -982,7 +982,8 @@ test('Extension manifest and referenced files exist and are valid', () => {
     'bridge/install-native-host.cmd',
     'icons/icon16.png',
     'icons/icon48.png',
-    'icons/icon128.png'
+    'icons/icon128.png',
+    'icons/logo-eldiru.svg'
   ];
 
   for (const rel of requiredFiles) {
@@ -1036,9 +1037,19 @@ test('EldiruAiClient normalizes config, builds Gemini API payloads, and parses A
   assert.equal(normalized.geminiModel, 'gemini-2.5-pro');
   assert.equal(normalized.agyBridgeUrl, 'http://127.0.0.1:48321');
   assert.equal(normalized.geminiWebUrl, 'https://gemini.google.com/app');
-  assert.equal(normalized.geminiWebMinimizedPopup, true);
+  assert.equal(normalized.geminiWebWindowMode, 'same_window_bg');
+  assert.equal(normalized.geminiWebMinimizedPopup, false);
   assert.equal(normalized.geminiWebAutoClose, true);
   assert.equal(normalized.agyTimeoutSec, 600);
+
+  const popupModeCfg = EldiruAiClient.normalizeAiConfig({ geminiWebWindowMode: 'minimized_popup' });
+  assert.equal(popupModeCfg.geminiWebWindowMode, 'minimized_popup');
+  assert.equal(popupModeCfg.geminiWebMinimizedPopup, true);
+  assert.equal(popupModeCfg.geminiWebFocusTab, false);
+
+  const legacyFocusCfg = EldiruAiClient.normalizeAiConfig({ geminiWebFocusTab: true });
+  assert.equal(legacyFocusCfg.geminiWebWindowMode, 'focus_tab');
+  assert.equal(legacyFocusCfg.geminiWebFocusTab, true);
 
   const validRoomCfg = EldiruAiClient.normalizeAiConfig({
     geminiWebUrl: 'https://gemini.google.com/app/88a91fc5e418cecd',
