@@ -349,9 +349,27 @@
                 >
               </div>
               <div class="field-group">
-                <label for="inputAgyModel">Model AGY CLI (Sesuai Akun)</label>
+                <label for="btnAgyModelTrigger">Model AGY CLI (Sesuai Akun)</label>
+                <input type="hidden" id="inputAgyModel" value="gemini-4-hydrogen-low">
                 <div class="input-inline">
-                  <select id="inputAgyModel" aria-label="Pilih model AGY CLI"></select>
+                  <button
+                    type="button"
+                    id="btnAgyModelTrigger"
+                    class="agy-model-trigger"
+                    aria-expanded="false"
+                    aria-controls="agyModelPicker"
+                  >
+                    <span class="agy-model-trigger-left">
+                      <span id="agyModelTriggerIcon" class="agy-vendor-icon" aria-hidden="true"></span>
+                      <span id="agyModelTriggerName" class="agy-trigger-name">Memuat model...</span>
+                      <span id="agyModelTriggerEffort" class="agy-trigger-effort"></span>
+                    </span>
+                    <span class="agy-trigger-chevron" aria-hidden="true">
+                      <svg viewBox="0 0 20 20" width="15" height="15" fill="none">
+                        <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+                      </svg>
+                    </span>
+                  </button>
                   <button
                     type="button"
                     id="btnRefreshAgyModels"
@@ -359,8 +377,40 @@
                     title="Muat ulang daftar model dari akun AGY"
                     aria-label="Muat ulang daftar model AGY"
                   >
-                    &#8635;
+                    <svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true">
+                      <path d="M16.25 10a6.25 6.25 0 1 1-1.6-4.18M16.25 3.75v2.75H13.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
                   </button>
+                </div>
+
+                <div id="agyModelPicker" class="agy-model-picker hidden">
+                  <div class="agy-picker-head">
+                    <span class="agy-picker-title">Model</span>
+                    <span id="agyModelFamilyCount" class="chip-soft">0 model</span>
+                  </div>
+                  <div id="agyModelFamilyList" class="agy-family-list" role="listbox" aria-label="Pilih keluarga model AGY"></div>
+                  <div id="agyEffortSection" class="agy-effort-section hidden">
+                    <div class="agy-effort-head">
+                      <span id="agyEffortHeading" class="agy-effort-heading">Reasoning Effort</span>
+                      <span id="agyEffortValueLabel" class="agy-effort-value">High</span>
+                    </div>
+                    <div class="agy-effort-slider-wrap">
+                      <div class="agy-effort-track">
+                        <div id="agyEffortTrackFill" class="agy-effort-track-fill"></div>
+                        <div id="agyEffortDots" class="agy-effort-dots" aria-hidden="true"></div>
+                      </div>
+                      <input
+                        type="range"
+                        id="inputAgyEffortSlider"
+                        class="agy-effort-range"
+                        min="0"
+                        max="3"
+                        step="1"
+                        value="2"
+                        aria-label="Reasoning Effort"
+                      >
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

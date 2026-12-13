@@ -35,6 +35,8 @@
   let selectedEldiruMaterialIds = new Set();
   let isEldiruMaterialsBusy = false;
   let cachedAgyAccountModels = [];
+  let agyModelFamilies = [];
+  let agyFamilyPreferredTier = new Map();
   let isLoadingAgyModels = false;
 
   const els = {
@@ -121,7 +123,20 @@
     btnToggleAgyBridge: document.getElementById('btnToggleAgyBridge'),
     inputAgyBridgeUrl: document.getElementById('inputAgyBridgeUrl'),
     inputAgyModel: document.getElementById('inputAgyModel'),
+    btnAgyModelTrigger: document.getElementById('btnAgyModelTrigger'),
+    agyModelTriggerIcon: document.getElementById('agyModelTriggerIcon'),
+    agyModelTriggerName: document.getElementById('agyModelTriggerName'),
+    agyModelTriggerEffort: document.getElementById('agyModelTriggerEffort'),
     btnRefreshAgyModels: document.getElementById('btnRefreshAgyModels'),
+    agyModelPicker: document.getElementById('agyModelPicker'),
+    agyModelFamilyCount: document.getElementById('agyModelFamilyCount'),
+    agyModelFamilyList: document.getElementById('agyModelFamilyList'),
+    agyEffortSection: document.getElementById('agyEffortSection'),
+    agyEffortHeading: document.getElementById('agyEffortHeading'),
+    agyEffortValueLabel: document.getElementById('agyEffortValueLabel'),
+    agyEffortTrackFill: document.getElementById('agyEffortTrackFill'),
+    agyEffortDots: document.getElementById('agyEffortDots'),
+    inputAgyEffortSlider: document.getElementById('inputAgyEffortSlider'),
     optAutoFillAfterSolve: document.getElementById('optAutoFillAfterSolve'),
     contextCard: document.getElementById('contextCard'),
     contextSummaryChip: document.getElementById('contextSummaryChip'),
@@ -202,45 +217,168 @@
     els.btnToggleAgyBridge.disabled = isBridgeBusy;
   }
 
+  const VENDOR_ICON_SVGS = {
+    gemini:
+      '<svg viewBox="0 0 24 24" fill="none"><defs><linearGradient id="gemSpk" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#4285F4"/><stop offset="50%" stop-color="#8B5CF6"/><stop offset="100%" stop-color="#34A853"/></linearGradient></defs><path d="M12 2C12.8 7.4 16.6 11.2 22 12C16.6 12.8 12.8 16.6 12 22C11.2 16.6 7.4 12.8 2 12C7.4 11.2 11.2 7.4 12 2Z" fill="url(#gemSpk)"/></svg>',
+    claude:
+      '<svg viewBox="0 0 24 24" fill="none"><path d="M12 2.5v19M2.5 12h19M5.3 5.3l13.4 13.4M18.7 5.3L5.3 18.7" stroke="#C96A42" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    orchestrator:
+      '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" fill="#5B6CF0"/><circle cx="12" cy="4.5" r="2" fill="#437CEF"/><circle cx="18.5" cy="16" r="2" fill="#8B5CF6"/><circle cx="5.5" cy="16" r="2" fill="#2A5BC4"/><path d="M12 6.5V9M14.6 13.5l2.2 1.4M9.4 13.5l-2.2 1.4" stroke="#6B7CF0" stroke-width="1.5" stroke-linecap="round"/></svg>',
+    other:
+      '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="#437CEF"/></svg>'
+  };
+
+  function getVendorIconSvg(vendor) {
+    return VENDOR_ICON_SVGS[vendor] || VENDOR_ICON_SVGS.other;
+  }
+
+  function findActiveFamilyAndTier(modelId) {
+    for (const fam of agyModelFamilies) {
+      const idx = fam.tiers.findIndex((t) => t.id === modelId);
+      if (idx !== -1) {
+        return { family: fam, tierIndex: idx, tier: fam.tiers[idx] };
+      }
+    }
+    if (agyModelFamilies.length > 0) {
+      const fam = agyModelFamilies[0];
+      return { family: fam, tierIndex: 0, tier: fam.tiers[0] };
+    }
+    return null;
+  }
+
+  function updateEffortSliderVisual(family, tierIndex) {
+    if (!family || family.tiers.length <= 1) {
+      els.agyEffortSection.classList.add('hidden');
+      return;
+    }
+    els.agyEffortSection.classList.remove('hidden');
+    els.agyEffortHeading.textContent = family.isEffortFamily ? 'Reasoning Effort' : 'Varian Model';
+    const maxIdx = family.tiers.length - 1;
+    const clampedIdx = Math.max(0, Math.min(maxIdx, tierIndex));
+    const activeTier = family.tiers[clampedIdx];
+
+    els.agyEffortValueLabel.textContent = activeTier.label;
+    els.inputAgyEffortSlider.min = '0';
+    els.inputAgyEffortSlider.max = String(maxIdx);
+    els.inputAgyEffortSlider.value = String(clampedIdx);
+
+    const pct = maxIdx > 0 ? (clampedIdx / maxIdx) * 100 : 100;
+    // Keep thumb visually centered inside track fill edge
+    const fillPct = Math.max(12, Math.min(100, pct === 0 ? 12 : pct));
+    els.agyEffortTrackFill.style.width = `${fillPct}%`;
+
+    els.agyEffortDots.innerHTML = '';
+    for (let i = 0; i <= maxIdx; i += 1) {
+      const dot = document.createElement('span');
+      dot.className = 'agy-effort-dot';
+      els.agyEffortDots.appendChild(dot);
+    }
+  }
+
   function renderAgyModelSelect(models, preferredId = '') {
     const list = Array.isArray(models) ? models.filter((m) => m && m.id) : [];
     const targetId = String(preferredId || els.inputAgyModel.value || aiConfig?.agyModel || '').trim();
-    els.inputAgyModel.innerHTML = '';
+    agyModelFamilies = globalThis.EldiruAiClient.groupAgyModelsByFamily(list);
 
-    if (list.length === 0) {
-      const fallbackOpt = document.createElement('option');
-      fallbackOpt.value = targetId || 'gemini-4-hydrogen-low';
-      fallbackOpt.textContent = targetId
-        ? `${targetId} (aktifkan Bridge untuk sinkron)`
-        : 'Aktifkan Bridge untuk memuat model akun...';
-      els.inputAgyModel.appendChild(fallbackOpt);
+    if (agyModelFamilies.length === 0) {
+      const fallbackId = targetId || 'gemini-4-hydrogen-low';
+      els.inputAgyModel.value = fallbackId;
+      els.agyModelTriggerIcon.innerHTML = getVendorIconSvg('gemini');
+      els.agyModelTriggerName.textContent = fallbackId;
+      els.agyModelTriggerEffort.textContent = '';
+      els.agyModelFamilyCount.textContent = '0 model';
+      els.agyModelFamilyList.innerHTML =
+        '<div class="eldiru-picker-empty">Aktifkan Bridge AGY CLI untuk memuat daftar model akun Anda.</div>';
+      els.agyEffortSection.classList.add('hidden');
       return;
     }
 
-    for (const m of list) {
-      const opt = document.createElement('option');
-      opt.value = m.id;
-      opt.textContent = m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id;
-      els.inputAgyModel.appendChild(opt);
+    const found = findActiveFamilyAndTier(targetId);
+    const activeFamily = found.family;
+    const activeTierIdx = found.tierIndex;
+    const activeTier = found.tier;
+
+    els.inputAgyModel.value = activeTier.id;
+    agyFamilyPreferredTier.set(activeFamily.key, activeTier.id);
+
+    if (aiConfig && aiConfig.agyModel !== activeTier.id) {
+      aiConfig.agyModel = activeTier.id;
+      chrome.runtime.sendMessage({ type: 'BG_SAVE_AI_CONFIG', config: aiConfig }).catch(() => {});
     }
 
-    const exists = list.some((m) => m.id === targetId);
-    if (exists) {
-      els.inputAgyModel.value = targetId;
-    } else {
-      els.inputAgyModel.value = list[0].id;
-      if (aiConfig && aiConfig.agyModel !== list[0].id) {
-        aiConfig.agyModel = list[0].id;
-        chrome.runtime.sendMessage({ type: 'BG_SAVE_AI_CONFIG', config: aiConfig }).catch(() => {});
+    els.agyModelTriggerIcon.innerHTML = getVendorIconSvg(activeFamily.vendor);
+    els.agyModelTriggerName.textContent = activeFamily.familyName;
+    els.agyModelTriggerEffort.textContent = activeTier.label !== 'Default' ? activeTier.label : '';
+    els.agyModelFamilyCount.textContent = `${agyModelFamilies.length} model`;
+
+    els.agyModelFamilyList.innerHTML = '';
+    for (const fam of agyModelFamilies) {
+      const isSelected = fam.key === activeFamily.key;
+      const savedTierId = agyFamilyPreferredTier.get(fam.key);
+      const displayTier =
+        (isSelected ? activeTier : fam.tiers.find((t) => t.id === savedTierId)) ||
+        fam.tiers.find((t) => /^medium$/i.test(t.label)) ||
+        fam.tiers[0];
+
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = `agy-family-row${isSelected ? ' is-active' : ''}`;
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+
+      const left = document.createElement('span');
+      left.className = 'agy-family-row-left';
+
+      const iconSpan = document.createElement('span');
+      iconSpan.className = 'agy-vendor-icon';
+      iconSpan.innerHTML = getVendorIconSvg(fam.vendor);
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'agy-family-name';
+      nameSpan.textContent = fam.familyName;
+
+      left.append(iconSpan, nameSpan);
+      if (displayTier && displayTier.label !== 'Default') {
+        const tierSpan = document.createElement('span');
+        tierSpan.className = 'agy-family-tier';
+        tierSpan.textContent = displayTier.label;
+        left.appendChild(tierSpan);
       }
+
+      row.appendChild(left);
+      if (isSelected) {
+        const chk = document.createElement('span');
+        chk.className = 'agy-family-check';
+        chk.innerHTML =
+          '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true"><path d="M4.5 10.5L8.2 14.2L15.5 6.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        row.appendChild(chk);
+      }
+
+      row.addEventListener('click', () => {
+        // Prefer matching the current effort label when switching families (e.g., High -> High)
+        const currentLabel = activeTier.label.toLowerCase();
+        const chosenTier =
+          fam.tiers.find((t) => t.label.toLowerCase() === currentLabel) ||
+          fam.tiers.find((t) => t.id === agyFamilyPreferredTier.get(fam.key)) ||
+          fam.tiers.find((t) => /^medium$/i.test(t.label)) ||
+          fam.tiers[0];
+        if (!chosenTier) return;
+        agyFamilyPreferredTier.set(fam.key, chosenTier.id);
+        renderAgyModelSelect(cachedAgyAccountModels, chosenTier.id);
+        persistAiConfig();
+      });
+
+      els.agyModelFamilyList.appendChild(row);
     }
+
+    updateEffortSliderVisual(activeFamily, activeTierIdx);
   }
 
   async function syncAgyAccountModels(forceRefresh = false) {
     if (isLoadingAgyModels) return;
     isLoadingAgyModels = true;
     els.btnRefreshAgyModels.disabled = true;
-    els.btnRefreshAgyModels.textContent = '...';
+    els.btnRefreshAgyModels.classList.add('is-spinning');
 
     try {
       const bridgeUrl = els.inputAgyBridgeUrl.value || aiConfig?.agyBridgeUrl || 'http://127.0.0.1:48321';
@@ -283,7 +421,7 @@
     } finally {
       isLoadingAgyModels = false;
       els.btnRefreshAgyModels.disabled = false;
-      els.btnRefreshAgyModels.textContent = '↻';
+      els.btnRefreshAgyModels.classList.remove('is-spinning');
     }
   }
 
@@ -1674,6 +1812,21 @@
     });
 
     els.btnToggleAgyBridge.addEventListener('click', toggleAgyBridge);
+    els.btnAgyModelTrigger.addEventListener('click', () => {
+      const isOpen = !els.agyModelPicker.classList.contains('hidden');
+      els.agyModelPicker.classList.toggle('hidden', isOpen);
+      els.btnAgyModelTrigger.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+    });
+    els.inputAgyEffortSlider.addEventListener('input', () => {
+      const found = findActiveFamilyAndTier(els.inputAgyModel.value);
+      if (!found) return;
+      const idx = Number(els.inputAgyEffortSlider.value) || 0;
+      const tier = found.family.tiers[idx];
+      if (!tier) return;
+      agyFamilyPreferredTier.set(found.family.key, tier.id);
+      renderAgyModelSelect(cachedAgyAccountModels, tier.id);
+      persistAiConfig();
+    });
     els.btnRefreshAgyModels.addEventListener('click', () => syncAgyAccountModels(true));
     els.inputAgyBridgeUrl.addEventListener('change', () => {
       persistAiConfig().then(() => refreshAgyBridgeStatus());

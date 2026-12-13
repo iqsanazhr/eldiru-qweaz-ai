@@ -1409,4 +1409,27 @@ test('Eldiru course material parser detects course info, extracts materials, and
   assert.equal(navMats[0].kind, 'resource');
   assert.equal(navMats[1].title, 'Panduan KKN 2027');
   assert.equal(navMats[1].kind, 'page');
+
+  // 6. AGY model grouping into families + ordered Reasoning Effort tiers
+  const grouped = EldiruAiClient.groupAgyModelsByFamily([
+    { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
+    { id: 'gemini-4-neon-low', name: 'Gemini 4 Neon (Low)' },
+    { id: 'gemini-4-neon-xhigh', name: 'Gemini 4 Neon (XHigh)' },
+    { id: 'gemini-4-neon-medium', name: 'Gemini 4 Neon (Medium)' },
+    { id: 'claude-sonnet-5-5-medium', name: 'Claude Sonnet 5.5 (Medium)' },
+    { id: 'claude-sonnet-5-5-low', name: 'Claude Sonnet 5.5 (Low)' },
+    { id: 'gemini-pro-orchestrator-neon', name: 'Orchestrator (Neon)' },
+    { id: 'gemini-pro-orchestrator', name: 'Orchestrator (Carbon)' }
+  ]);
+  assert.equal(grouped.length, 3);
+  assert.equal(grouped[0].familyName, 'Gemini 4 Neon');
+  assert.equal(grouped[0].vendor, 'gemini');
+  assert.equal(grouped[0].isEffortFamily, true);
+  assert.deepEqual(
+    grouped[0].tiers.map((t) => t.label),
+    ['Low', 'Medium', 'High', 'XHigh']
+  );
+  assert.equal(grouped[1].vendor, 'claude');
+  assert.equal(grouped[2].vendor, 'orchestrator');
+  assert.equal(grouped[2].isEffortFamily, false);
 });
