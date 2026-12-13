@@ -30,6 +30,10 @@
   let isBridgeRunning = false;
   let isBridgeBusy = false;
   let copyMdTimer = null;
+  let eldiruCourseData = null;
+  let eldiruSourceTabId = null;
+  let selectedEldiruMaterialIds = new Set();
+  let isEldiruMaterialsBusy = false;
 
   const els = {
     tabCaptureBtn: document.getElementById('tabCaptureBtn'),
@@ -120,7 +124,16 @@
     optContextEnabled: document.getElementById('optContextEnabled'),
     inputContextFiles: document.getElementById('inputContextFiles'),
     btnAddContextFiles: document.getElementById('btnAddContextFiles'),
+    btnLoadEldiruMaterials: document.getElementById('btnLoadEldiruMaterials'),
     btnClearContext: document.getElementById('btnClearContext'),
+    eldiruCoursePicker: document.getElementById('eldiruCoursePicker'),
+    eldiruCoursePickerTitle: document.getElementById('eldiruCoursePickerTitle'),
+    eldiruCoursePickerCount: document.getElementById('eldiruCoursePickerCount'),
+    btnCloseEldiruPicker: document.getElementById('btnCloseEldiruPicker'),
+    inputEldiruMaterialSearch: document.getElementById('inputEldiruMaterialSearch'),
+    eldiruMaterialList: document.getElementById('eldiruMaterialList'),
+    btnSelectAllEldiruMaterials: document.getElementById('btnSelectAllEldiruMaterials'),
+    btnImportEldiruMaterials: document.getElementById('btnImportEldiruMaterials'),
     contextFileList: document.getElementById('contextFileList'),
     inputContextText: document.getElementById('inputContextText'),
     contextFeedback: document.getElementById('contextFeedback'),
@@ -648,7 +661,259 @@
     } finally {
       els.inputContextFiles.value = '';
       els.btnAddContextFiles.disabled = false;
-      els.btnAddContextFiles.textContent = '+ Upload File Materi';
+      els.btnAddContextFiles.textContent = '+ Upload File';
+    }
+  }
+
+  function base64ToFile(base64Data, name, mimeType) {
+    const clean = String(base64Data || '');
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new File([bytes], name || 'materi_eldiru', {
+      type: mimeType || 'application/octet-stream'
+    });
+  }
+
+  function getAllEldiruMaterialItems() {
+    if (!eldiruCourseData || !Array.isArray(eldiruCourseData.sections)) return [];
+    const items = [];
+    for (const sec of eldiruCourseData.sections) {
+      for (const item of sec.items || []) {
+        items.push(item);
+      }
+    }
+    return items;
+  }
+
+  function getFilteredEldiruSections() {
+    if (!eldiruCourseData || !Array.isArray(eldiruCourseData.sections)) return [];
+    const q = String(els.inputEldiruMaterialSearch.value || '').trim().toLowerCase();
+    if (!q) return eldiruCourseData.sections;
+    const out = [];
+    for (const sec of eldiruCourseData.sections) {
+      const secMatches = String(sec.name || '').toLowerCase().includes(q);
+      const matchedItems = secMatches
+        ? sec.items || []
+        : (sec.items || []).filter((item) => {
+            const hay = `${item.title || ''} ${item.badge || ''} ${item.sectionName || ''}`.toLowerCase();
+            return hay.includes(q);
+          });
+      if (matchedItems.length > 0) {
+        out.push({ ...sec, items: matchedItems });
+      }
+    }
+    return out;
+  }
+
+  function updateEldiruPickerButtons() {
+    const selectedCount = selectedEldiruMaterialIds.size;
+    els.btnImportEldiruMaterials.disabled = isEldiruMaterialsBusy || selectedCount === 0;
+    if (!isEldiruMaterialsBusy) {
+      els.btnImportEldiruMaterials.textContent =
+        selectedCount > 0 ? `Pasang ke Konteks (${selectedCount})` : 'Pasang ke Konteks';
+    }
+
+    const visibleItems = getFilteredEldiruSections().flatMap((s) => s.items || []);
+    const allVisibleSelected =
+      visibleItems.length > 0 && visibleItems.every((item) => selectedEldiruMaterialIds.has(item.id));
+    els.btnSelectAllEldiruMaterials.textContent = allVisibleSelected ? 'Batal Pilih' : 'Pilih Semua';
+    els.btnSelectAllEldiruMaterials.disabled = isEldiruMaterialsBusy || visibleItems.length === 0;
+  }
+
+  function renderEldiruMaterialPicker() {
+    if (!eldiruCourseData) {
+      els.eldiruCoursePicker.classList.add('hidden');
+      return;
+    }
+
+    els.eldiruCoursePicker.classList.remove('hidden');
+    els.eldiruCoursePickerTitle.textContent = eldiruCourseData.courseName || 'Materi Course Eldiru';
+    els.eldiruCoursePickerTitle.title = eldiruCourseData.courseName || 'Materi Course Eldiru';
+    els.eldiruCoursePickerCount.textContent = `${eldiruCourseData.totalItems || 0} materi`;
+
+    const sections = getFilteredEldiruSections();
+    els.eldiruMaterialList.innerHTML = '';
+
+    if (sections.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'eldiru-picker-empty';
+      empty.textContent =
+        (eldiruCourseData.totalItems || 0) === 0
+          ? 'Belum ada file/halaman materi yang dapat diambil di course ini.'
+          : 'Tidak ada materi yang cocok dengan pencarian.';
+      els.eldiruMaterialList.appendChild(empty);
+      updateEldiruPickerButtons();
+      return;
+    }
+
+    for (const sec of sections) {
+      const secWrap = document.createElement('div');
+      secWrap.className = 'eldiru-picker-section';
+
+      const secTitle = document.createElement('div');
+      secTitle.className = 'eldiru-picker-section-title';
+      secTitle.textContent = sec.name || 'Materi Umum';
+      secWrap.appendChild(secTitle);
+
+      for (const item of sec.items || []) {
+        const isChecked = selectedEldiruMaterialIds.has(item.id);
+        const row = document.createElement('label');
+        row.className = `eldiru-picker-item${isChecked ? ' is-selected' : ''}`;
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = isChecked;
+        cb.disabled = isEldiruMaterialsBusy;
+        cb.addEventListener('change', () => {
+          if (cb.checked) {
+            selectedEldiruMaterialIds.add(item.id);
+          } else {
+            selectedEldiruMaterialIds.delete(item.id);
+          }
+          row.classList.toggle('is-selected', cb.checked);
+          updateEldiruPickerButtons();
+        });
+
+        const badge = document.createElement('span');
+        badge.className = 'context-file-tag';
+        badge.textContent = String(item.badge || 'FILE').slice(0, 4);
+
+        const titleEl = document.createElement('span');
+        titleEl.className = 'eldiru-picker-item-title';
+        titleEl.title = `${sec.name} — ${item.title}`;
+        titleEl.textContent = item.title;
+
+        row.append(cb, badge, titleEl);
+        secWrap.appendChild(row);
+      }
+
+      els.eldiruMaterialList.appendChild(secWrap);
+    }
+
+    updateEldiruPickerButtons();
+  }
+
+  async function loadEldiruCourseMaterials() {
+    if (isEldiruMaterialsBusy) return;
+    isEldiruMaterialsBusy = true;
+    els.btnLoadEldiruMaterials.disabled = true;
+    els.btnLoadEldiruMaterials.textContent = 'Memuat...';
+    showContextFeedback('Memindai daftar materi course dari Eldiru (read-only)...', 'info');
+
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: 'BG_LIST_COURSE_MATERIALS',
+        tabId: activeTabId,
+        courseUrl: detectedData?.courseUrl || ''
+      });
+
+      if (!res?.ok || !res.data) {
+        showContextFeedback(
+          res?.error || 'Course Eldiru tidak ditemukan. Buka halaman quiz atau course Eldiru terlebih dahulu.',
+          'error'
+        );
+        return;
+      }
+
+      eldiruCourseData = res.data;
+      eldiruSourceTabId = res.tabId || activeTabId;
+      selectedEldiruMaterialIds = new Set();
+      els.inputEldiruMaterialSearch.value = '';
+      renderEldiruMaterialPicker();
+
+      if ((eldiruCourseData.totalItems || 0) === 0) {
+        showContextFeedback(
+          `Course "${eldiruCourseData.courseName}" terbaca, namun tidak ditemukan file PDF/PPTX/DOCX/Halaman materi.`,
+          'warn'
+        );
+      } else {
+        showContextFeedback(
+          `${eldiruCourseData.totalItems} materi ditemukan di "${eldiruCourseData.courseName}". Centang lalu klik Pasang ke Konteks.`,
+          'info'
+        );
+      }
+    } catch (err) {
+      showContextFeedback(err?.message || 'Gagal mengambil daftar materi dari Eldiru.', 'error');
+    } finally {
+      isEldiruMaterialsBusy = false;
+      els.btnLoadEldiruMaterials.disabled = false;
+      els.btnLoadEldiruMaterials.textContent = 'Ambil dari Eldiru';
+      updateEldiruPickerButtons();
+    }
+  }
+
+  async function importSelectedEldiruMaterials() {
+    if (isEldiruMaterialsBusy || !eldiruCourseData) return;
+    const allItems = getAllEldiruMaterialItems();
+    const chosen = allItems.filter((item) => selectedEldiruMaterialIds.has(item.id));
+    if (chosen.length === 0) return;
+
+    isEldiruMaterialsBusy = true;
+    els.btnLoadEldiruMaterials.disabled = true;
+    els.btnImportEldiruMaterials.disabled = true;
+    els.btnSelectAllEldiruMaterials.disabled = true;
+
+    const downloadedFiles = [];
+    const fetchErrors = [];
+
+    try {
+      for (let i = 0; i < chosen.length; i += 1) {
+        const item = chosen[i];
+        els.btnImportEldiruMaterials.textContent = `Mengunduh ${i + 1}/${chosen.length}...`;
+        showContextFeedback(`Mengunduh (${i + 1}/${chosen.length}): ${item.title}...`, 'info');
+
+        const res = await chrome.runtime
+          .sendMessage({
+            type: 'BG_FETCH_COURSE_MATERIAL',
+            tabId: eldiruSourceTabId || activeTabId,
+            item
+          })
+          .catch((err) => ({ ok: false, error: err?.message }));
+
+        if (!res?.ok || !Array.isArray(res.files) || res.files.length === 0) {
+          fetchErrors.push(`${item.title}: ${res?.error || 'gagal diunduh.'}`);
+          continue;
+        }
+
+        for (const f of res.files) {
+          if (f.kind === 'text' && f.textContent) {
+            downloadedFiles.push(new File([f.textContent], f.name, { type: f.mimeType || 'text/plain' }));
+          } else if (f.base64Data) {
+            downloadedFiles.push(base64ToFile(f.base64Data, f.name, f.mimeType));
+          }
+        }
+      }
+
+      if (downloadedFiles.length > 0) {
+        await handleContextFileUpload(downloadedFiles);
+        selectedEldiruMaterialIds.clear();
+        els.eldiruCoursePicker.classList.add('hidden');
+        if (fetchErrors.length > 0) {
+          showContextFeedback(
+            `${downloadedFiles.length} materi Eldiru dipasang. Peringatan: ${fetchErrors.join(' ')}`,
+            'warn'
+          );
+        } else {
+          showContextFeedback(
+            `${downloadedFiles.length} materi dari "${eldiruCourseData.courseName}" berhasil dipasang ke konteks AI.`,
+            'info'
+          );
+        }
+      } else {
+        showContextFeedback(
+          fetchErrors.join(' ') || 'Tidak ada berkas materi yang berhasil diunduh dari Eldiru.',
+          'error'
+        );
+      }
+    } catch (err) {
+      showContextFeedback(err?.message || 'Gagal mengimpor materi dari Eldiru.', 'error');
+    } finally {
+      isEldiruMaterialsBusy = false;
+      els.btnLoadEldiruMaterials.disabled = false;
+      updateEldiruPickerButtons();
     }
   }
 
@@ -1156,6 +1421,23 @@
     els.inputContextFiles.addEventListener('change', (e) => {
       handleContextFileUpload(e.target.files);
     });
+    els.btnLoadEldiruMaterials.addEventListener('click', loadEldiruCourseMaterials);
+    els.btnCloseEldiruPicker.addEventListener('click', () => {
+      els.eldiruCoursePicker.classList.add('hidden');
+    });
+    els.inputEldiruMaterialSearch.addEventListener('input', renderEldiruMaterialPicker);
+    els.btnSelectAllEldiruMaterials.addEventListener('click', () => {
+      const visibleItems = getFilteredEldiruSections().flatMap((s) => s.items || []);
+      const allSelected =
+        visibleItems.length > 0 && visibleItems.every((item) => selectedEldiruMaterialIds.has(item.id));
+      if (allSelected) {
+        for (const item of visibleItems) selectedEldiruMaterialIds.delete(item.id);
+      } else {
+        for (const item of visibleItems) selectedEldiruMaterialIds.add(item.id);
+      }
+      renderEldiruMaterialPicker();
+    });
+    els.btnImportEldiruMaterials.addEventListener('click', importSelectedEldiruMaterials);
     els.optContextEnabled.addEventListener('change', () => {
       persistAiContext().then(() => renderAiContext());
     });
@@ -1318,10 +1600,17 @@
 
     const data = detectRes.data;
     if (!data?.isQuizPage) {
+      detectedData = data || null;
+      if (data?.courseName) {
+        els.btnLoadEldiruMaterials.title = `Ambil materi langsung dari ${data.courseName}`;
+      }
       showStatusMessage('Buka halaman quiz Eldiru (attempt / review) untuk mulai.');
       return;
     }
 
+    if (data?.courseName) {
+      els.btnLoadEldiruMaterials.title = `Ambil materi langsung dari ${data.courseName}`;
+    }
     showStatusReady(data);
   }
 

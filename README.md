@@ -12,7 +12,7 @@
     <img src="https://img.shields.io/badge/AI_Engine-Gemini_Web_%E2%80%A2_API_%E2%80%A2_AGY_CLI-437CEF?style=for-the-badge&logo=googlegemini&logoColor=white" alt="AI Engine"/>
     <img src="https://img.shields.io/badge/Course_Context-PDF_%E2%80%A2_PPTX_%E2%80%A2_DOCX-3E6FD4?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Course Context"/>
     <img src="https://img.shields.io/badge/Output-Strict_JSON-00A846?style=for-the-badge&logo=json&logoColor=white" alt="Strict JSON"/>
-    <img src="https://img.shields.io/badge/Tests-15%2F15_Passing-0C2036?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Unit Tests"/>
+    <img src="https://img.shields.io/badge/Tests-16%2F16_Passing-0C2036?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Unit Tests"/>
   </p>
 
   <br/>
@@ -95,7 +95,10 @@ Seluruh tangkapan layar di bawah ini diambil langsung dari build terbaru **Eldir
   - **Gemini Web** (*seperti Coucou Bridge*): memanfaatkan sesi login `gemini.google.com` langsung di browser tanpa API key dan tanpa server lokal, lengkap dengan **3 pilihan posisi tab** (**Tab Sama** di latar jendela yang sama dengan Eldiru, **Tab Fokus**, atau **Popup Mini** minimized), auto-close, dan opsi obrolan baru.
   - **Gemini API Key**: panggilan REST langsung ke Google Gemini (`generateContent`) dengan `responseMimeType: "application/json"` serta dukungan multimodal untuk gambar soal dan lampiran PDF.
   - **AGY CLI + Native Messaging Bridge**: menghubungkan `agy.exe` lewat server loopback lokal (`127.0.0.1:48321`) lengkap dengan tombol **Aktifkan Bridge** / **Matikan Bridge** 1-klik langsung dari popup.
-- **+ Konteks Materi Course (Multi-File & Catatan Dosen)**: Unggah berkas materi kuliah (`.pdf`, `.ppt`, `.pptx`, `.docx`, `.txt`, `.md`, kode, maupun gambar) atau tempel catatan tambahan. File `.pptx`/`.ppt`/`.docx`/`.pdf` hingga **20 MB** langsung dilampirkan sebagai *native file chip* di Gemini Web, serta diekstrak otomatis (termasuk teks slide, speaker notes, SmartArt, hingga slide gambar pada PPTX image-only) sebagai fallback aman di Gemini API & AGY CLI.
+- **+ Konteks Materi Course (Upload Lokal & Ambil Langsung dari Eldiru)**:
+  - **Ambil Langsung dari Eldiru (1-Klik Read-Only):** otomatis mendeteksi course dari halaman quiz Eldiru yang sedang dibuka (lewat breadcrumb atau `body.course-<ID>`), memindai daftar materi per pertemuan (`mod/resource`, `mod/folder`, `mod/page`, dan tautan `pluginfile.php`) memakai sesi login browser aktif (*tanpa password / tanpa server tambahan*), lalu menampilkan checklist + kotak pencarian agar Anda tinggal mencentang materi yang ingin dipasang ke konteks.
+  - **Eldiru Safety Guards:** 100% *read-only GET* — secara ketat memblokir/melewati seluruh aktivitas pemilihan kelompok (`choicegroup`, `groupselect`, `mod/choice`) dan penugasan (`mod/assign`).
+  - **Multi-File & Native Chip:** unggah atau impor berkas `.pdf`, `.ppt`, `.pptx`, `.docx`, `.txt`, `.md`, kode, maupun gambar (hingga **20 MB** langsung terlampir sebagai *native file chip* di Gemini Web, serta diekstrak otomatis termasuk slide notes/SmartArt/gambar slide untuk Gemini API & AGY CLI).
 - **Strict JSON-Only Output**: Prompt sistem, format API, dan pascapemrosesan di service worker memaksa AI mengembalikan satu objek JSON murni `{"answers": {...}}` tanpa basa-basi sehingga waktu jawab jauh lebih cepat dan langsung siap diisi.
 - **Pemindaian Multi-Halaman & Gambar Offline**: Mengumpulkan seluruh soal pada `attempt.php`, `review.php`, dan `summary.php` (layout 1 soal/halaman, N soal/halaman, hingga `showall=1`), meng-inline gambar soal ke Base64 (hingga 8 MB/gambar), serta mendeteksi navigasi terkunci pada kuis *Sequential*.
 - **Viewer Gabungan, Screenshot PNG & Simpan PDF**: Beralih cepat antara mode **Penuh** dan **Ringkas**, pencarian soal real-time, salin per nomor, ekspor **Markdown (+ Prompt AI)** / **Teks Biasa** / **Simpan PDF**, serta **Unduh SS (PNG)** beresolusi DPI tajam dengan pemecahan cerdas di batas antar kartu soal.
@@ -159,7 +162,7 @@ eldiru-qweaz-ai/
 ├── docs/
 │   └── screenshots/                  # Hero showcase + 6 tangkapan layar antarmuka Retina
 └── tests/
-    └── test-parser.mjs               # 15 unit test (parser, auto-fill, AI client, PPTX/PDF konteks, DOM ID)
+    └── test-parser.mjs               # 16 unit test (parser, auto-fill, Eldiru course picker + guards, AI client, DOM ID)
 ```
 
 ---

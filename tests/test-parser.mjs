@@ -1249,3 +1249,139 @@ test('Course context injects notes, extracted PPTX/DOCX text, and PDF attachment
   const disabledPrompt = EldiruAiClient.buildQuizSolvePrompt(scan, EldiruUtils, { ...ctx, enabled: false });
   assert.equal(disabledPrompt.includes('KONTEKS / MATERI REFERENSI KULIAH'), false);
 });
+
+test('Eldiru course material parser detects course info, extracts materials, and enforces safety guards', () => {
+  // 1. Detect course from quiz page breadcrumb
+  const quizHtml = `
+    <html><body class="path-mod-quiz course-742">
+      <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+          <li class="breadcrumb-item"><a href="https://eldiru.unsoed.ac.id/my/">Dashboard</a></li>
+          <li class="breadcrumb-item"><a href="https://eldiru.unsoed.ac.id/course/view.php?id=742">Sistem Basis Data A</a></li>
+          <li class="breadcrumb-item">UAS</li>
+        </ol>
+      </nav>
+    </body></html>
+  `;
+  const quizDoc = parseHtmlDocument(quizHtml);
+  const cInfo = EldiruUtils.extractCourseInfo(quizDoc, 'https://eldiru.unsoed.ac.id/mod/quiz/attempt.php?attempt=99');
+  assert.equal(cInfo.courseId, '742');
+  assert.equal(cInfo.courseName, 'Sistem Basis Data A');
+  assert.equal(cInfo.courseUrl, 'https://eldiru.unsoed.ac.id/course/view.php?id=742');
+
+  // 2. Fallback course detection from body class when breadcrumb is missing
+  const bodyOnlyDoc = parseHtmlDocument('<html><body class="format-topics course-818"><main></main></body></html>');
+  const cInfo2 = EldiruUtils.extractCourseInfo(bodyOnlyDoc, 'https://eldiru.unsoed.ac.id/mod/quiz/attempt.php?attempt=12');
+  assert.equal(cInfo2.courseId, '818');
+  assert.equal(cInfo2.courseUrl, 'https://eldiru.unsoed.ac.id/course/view.php?id=818');
+
+  // 3. Parse Moodle course sections & enforce Group Selection + Assignment/Quiz safety guards
+  const courseHtml = `
+    <html><body class="course-742">
+      <div class="page-header-headings"><h1>Sistem Basis Data A</h1></div>
+      <ul>
+        <li id="section-1" class="section main">
+          <h3 class="sectionname">Pertemuan 1 - Pengantar</h3>
+          <ul>
+            <li class="activity modtype_resource">
+              <a class="aalink" href="https://eldiru.unsoed.ac.id/mod/resource/view.php?id=101">
+                <img class="activityicon" src="/theme/image.php/boost/core/1/f/pdf" alt="PDF">
+                <span class="instancename">Modul 01 Normalisasi<span class="accesshide"> File</span></span>
+              </a>
+            </li>
+            <li class="activity modtype_resource">
+              <a class="aalink" href="https://eldiru.unsoed.ac.id/mod/resource/view.php?id=102">
+                <img class="activityicon" src="/theme/image.php/boost/core/1/f/powerpoint" alt="PPTX">
+                <span class="instancename">Slide Indexing PostgreSQL<span class="accesshide"> File</span></span>
+              </a>
+            </li>
+            <li class="activity modtype_choicegroup">
+              <a class="aalink" href="https://eldiru.unsoed.ac.id/mod/choicegroup/view.php?id=103">
+                <span class="instancename">Pemilihan Kelompok Proyek</span>
+              </a>
+            </li>
+            <li class="activity modtype_assign">
+              <a class="aalink" href="https://eldiru.unsoed.ac.id/mod/assign/view.php?id=104">
+                <span class="instancename">Tugas 1 ERD</span>
+              </a>
+            </li>
+            <li class="activity modtype_quiz">
+              <a class="aalink" href="https://eldiru.unsoed.ac.id/mod/quiz/view.php?id=105">
+                <span class="instancename">Kuis 1</span>
+              </a>
+            </li>
+          </ul>
+        </li>
+        <li id="section-2" class="section main">
+          <h3 class="sectionname">Pertemuan 2 - Praktikum</h3>
+          <ul>
+            <li class="activity modtype_folder">
+              <a class="aalink" href="https://eldiru.unsoed.ac.id/mod/folder/view.php?id=201">
+                <span class="instancename">Kumpulan Dataset &amp; Slide<span class="accesshide"> Folder</span></span>
+              </a>
+            </li>
+            <li class="activity modtype_page">
+              <a class="aalink" href="https://eldiru.unsoed.ac.id/mod/page/view.php?id=202">
+                <span class="instancename">Ringkasan Query SQL<span class="accesshide"> Page</span></span>
+              </a>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </body></html>
+  `;
+  const courseDoc = parseHtmlDocument(courseHtml);
+  const mats = EldiruUtils.extractCourseMaterialsFromDocument(
+    courseDoc,
+    'https://eldiru.unsoed.ac.id/course/view.php?id=742'
+  );
+  assert.equal(mats.courseId, '742');
+  assert.equal(mats.courseName, 'Sistem Basis Data A');
+  assert.equal(mats.sections.length, 2);
+  assert.equal(mats.totalItems, 4);
+  assert.equal(mats.sections[0].items[0].title, 'Modul 01 Normalisasi');
+  assert.equal(mats.sections[0].items[0].badge, 'PDF');
+  assert.equal(mats.sections[0].items[1].title, 'Slide Indexing PostgreSQL');
+  assert.equal(mats.sections[0].items[1].badge, 'PPTX');
+  assert.equal(mats.sections[1].items[0].kind, 'folder');
+  assert.equal(mats.sections[1].items[0].badge, 'FLDR');
+  assert.equal(mats.sections[1].items[1].kind, 'page');
+  assert.equal(mats.sections[1].items[1].badge, 'PAGE');
+
+  // Verify safety guard explicitly blocks forbidden activities
+  assert.equal(EldiruUtils.isForbiddenEldiruActivity('https://eldiru.unsoed.ac.id/mod/choicegroup/view.php?id=10&action=delchoice'), true);
+  assert.equal(EldiruUtils.isForbiddenEldiruActivity('https://eldiru.unsoed.ac.id/mod/assign/view.php?id=20'), true);
+  assert.equal(EldiruUtils.isForbiddenEldiruActivity('https://eldiru.unsoed.ac.id/mod/resource/view.php?id=30'), false);
+
+  // 4. Resource wrapper, folder files, page text & Content-Disposition filename helpers
+  const resDoc = parseHtmlDocument(
+    '<div id="region-main"><div class="resourceworkaround"><a href="/pluginfile.php/99/mod_resource/content/1/Bab_3.pdf">Bab_3.pdf</a></div></div>'
+  );
+  assert.equal(
+    EldiruUtils.resolveResourcePluginfileUrlFromDocument(resDoc, 'https://eldiru.unsoed.ac.id/mod/resource/view.php?id=101'),
+    'https://eldiru.unsoed.ac.id/pluginfile.php/99/mod_resource/content/1/Bab_3.pdf'
+  );
+
+  const folderDoc = parseHtmlDocument(
+    '<div class="foldertree"><a href="/pluginfile.php/12/mod_folder/content/0/Slide_A.pptx">Slide_A.pptx</a><a href="/pluginfile.php/12/mod_folder/content/0/Catatan.pdf">Catatan.pdf</a></div>'
+  );
+  const fFiles = EldiruUtils.extractFolderFilesFromDocument(folderDoc, 'https://eldiru.unsoed.ac.id/mod/folder/view.php?id=201');
+  assert.equal(fFiles.length, 2);
+  assert.equal(fFiles[0].title, 'Slide_A.pptx');
+
+  const pageDoc = parseHtmlDocument(
+    '<html><body><div class="page-header-headings"><h1>Ringkasan Query SQL</h1></div><div id="region-main"><div class="generalbox"><p>SELECT mengambil data dari tabel.</p></div></div></body></html>'
+  );
+  const pageExtracted = EldiruUtils.extractPageTextFromDocument(pageDoc, 'https://eldiru.unsoed.ac.id/mod/page/view.php?id=202');
+  assert.equal(pageExtracted.title, 'Ringkasan Query SQL');
+  assert.equal(pageExtracted.text.includes('SELECT mengambil data dari tabel.'), true);
+
+  assert.equal(
+    EldiruUtils.parseContentDispositionFilename("inline; filename*=UTF-8''Pertemuan%205%20%28Final%29.pptx"),
+    'Pertemuan 5 (Final).pptx'
+  );
+  assert.equal(
+    EldiruUtils.parseContentDispositionFilename('attachment; filename="Modul_3NF.pdf"'),
+    'Modul_3NF.pdf'
+  );
+});

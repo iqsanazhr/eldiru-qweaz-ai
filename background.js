@@ -918,6 +918,49 @@ async function handleDetectTab(tabId) {
   return response;
 }
 
+async function resolveCourseSourceTabId(preferredTabId) {
+  if (preferredTabId !== null && preferredTabId !== undefined) {
+    try {
+      const tab = await chrome.tabs.get(preferredTabId);
+      if (tab?.id && /^https?:\/\//i.test(String(tab.url || ''))) {
+        return tab.id;
+      }
+    } catch (_) {
+      // fall through
+    }
+  }
+  const allTabs = await chrome.tabs.query({ currentWindow: true });
+  const eldiruTab =
+    allTabs.find((t) => /eldiru\.|\/mod\/quiz\/|\/course\/view\.php/i.test(String(t.url || ''))) ||
+    allTabs.find((t) => t.active && /^https?:\/\//i.test(String(t.url || '')));
+  if (!eldiruTab?.id) {
+    throw new Error('Tidak ditemukan tab Eldiru / Moodle yang terbuka.');
+  }
+  return eldiruTab.id;
+}
+
+async function handleListCourseMaterials(message) {
+  const tabId = await resolveCourseSourceTabId(message?.tabId);
+  await ensureInjected(tabId);
+  const response = await chrome.tabs.sendMessage(tabId, {
+    type: 'ELDIRU_LIST_COURSE_MATERIALS',
+    courseUrl: message?.courseUrl || ''
+  });
+  return {
+    ...(response || { ok: false, error: 'Tidak ada respons dari halaman Eldiru.' }),
+    tabId
+  };
+}
+
+async function handleFetchCourseMaterial(message) {
+  const tabId = await resolveCourseSourceTabId(message?.tabId);
+  await ensureInjected(tabId);
+  return chrome.tabs.sendMessage(tabId, {
+    type: 'ELDIRU_FETCH_COURSE_MATERIAL',
+    item: message?.item || null
+  });
+}
+
 async function handleStartScan(payload) {
   const { tabId, options = {}, autoAction = 'view' } = payload;
   const scanId = `scan_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -1228,6 +1271,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({
           ok: false,
           error: err?.message || 'Tidak dapat mengakses tab ini (halaman browser sistem tidak didukung).'
+        });
+      });
+    return true;
+  }
+
+  if (message.type === 'BG_LIST_COURSE_MATERIALS') {
+    handleListCourseMaterials(message)
+      .then((res) => sendResponse(res))
+      .catch((err) => {
+        sendResponse({
+          ok: false,
+          error: err?.message || 'Gagal membaca daftar materi course dari Eldiru.'
+        });
+      });
+    return true;
+  }
+
+  if (message.type === 'BG_FETCH_COURSE_MATERIAL') {
+    handleFetchCourseMaterial(message)
+      .then((res) => sendResponse(res))
+      .catch((err) => {
+        sendResponse({
+          ok: false,
+          error: err?.message || 'Gagal mengunduh materi course dari Eldiru.'
         });
       });
     return true;

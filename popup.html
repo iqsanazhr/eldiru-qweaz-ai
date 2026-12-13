@@ -385,12 +385,42 @@
                 multiple
                 accept=".pdf,.ppt,.pptx,.docx,.txt,.md,.csv,.json,.xml,.yaml,.yml,.html,.css,.js,.ts,.py,.java,.c,.cpp,.sql,.tex,.png,.jpg,.jpeg,.webp,.gif"
               >
-              <button type="button" id="btnAddContextFiles" class="btn-bridge">
-                + Upload File Materi
-              </button>
+              <div class="context-toolbar-left">
+                <button type="button" id="btnAddContextFiles" class="btn-bridge">
+                  + Upload File
+                </button>
+                <button type="button" id="btnLoadEldiruMaterials" class="btn-bridge btn-eldiru-pick">
+                  Ambil dari Eldiru
+                </button>
+              </div>
               <button type="button" id="btnClearContext" class="btn-link">
                 Bersihkan
               </button>
+            </div>
+
+            <div id="eldiruCoursePicker" class="eldiru-picker hidden">
+              <div class="eldiru-picker-head">
+                <div class="eldiru-picker-title-wrap">
+                  <span id="eldiruCoursePickerTitle" class="eldiru-picker-title">Materi Course Eldiru</span>
+                  <span id="eldiruCoursePickerCount" class="chip-blue">0 materi</span>
+                </div>
+                <button type="button" id="btnCloseEldiruPicker" class="context-file-remove" aria-label="Tutup daftar materi Eldiru">&times;</button>
+              </div>
+              <input
+                type="text"
+                id="inputEldiruMaterialSearch"
+                class="eldiru-picker-search"
+                placeholder="Cari pertemuan atau nama file materi..."
+              >
+              <div id="eldiruMaterialList" class="eldiru-picker-list"></div>
+              <div class="eldiru-picker-foot">
+                <button type="button" id="btnSelectAllEldiruMaterials" class="btn-link">
+                  Pilih Semua
+                </button>
+                <button type="button" id="btnImportEldiruMaterials" class="btn-primary btn-picker-import" disabled>
+                  Pasang ke Konteks
+                </button>
+              </div>
             </div>
 
             <div id="contextFileList" class="context-file-list hidden"></div>

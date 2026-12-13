@@ -318,6 +318,242 @@
     }
   }
 
+  const MAX_COURSE_FILE_BYTES = 28 * 1024 * 1024;
+  const MAX_FOLDER_FILES = 12;
+
+  const MIME_TO_EXT = {
+    'application/pdf': 'pdf',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+    'application/vnd.ms-powerpoint': 'ppt',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+    'application/msword': 'doc',
+    'text/plain': 'txt',
+    'text/markdown': 'md',
+    'text/csv': 'csv',
+    'application/json': 'json',
+    'image/png': 'png',
+    'image/jpeg': 'jpg',
+    'image/webp': 'webp',
+    'image/gif': 'gif'
+  };
+
+  function inferExtensionFromMime(mimeType) {
+    const clean = String(mimeType || '').split(';')[0].trim().toLowerCase();
+    return MIME_TO_EXT[clean] || '';
+  }
+
+  function sanitizeDownloadedFilename(rawName, fallbackTitle, mimeType) {
+    let name = String(rawName || '').trim();
+    if (!name) {
+      name = String(fallbackTitle || 'Materi_Eldiru').trim();
+    }
+    // Strip path segments & illegal Windows filename characters
+    name = name.replace(/^.*[\\/]/, '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!name) name = 'Materi_Eldiru';
+
+    const hasExt = /\.[a-z0-9]{2,5}$/i.test(name);
+    if (!hasExt) {
+      const ext = inferExtensionFromMime(mimeType);
+      if (ext) name = `${name}.${ext}`;
+    }
+    return name;
+  }
+
+  async function listEldiruCourseMaterials(overrideCourseUrl) {
+    const detected = globalThis.EldiruUtils.extractCourseInfo(document, window.location.href);
+    const courseUrl = String(overrideCourseUrl || detected.courseUrl || '').trim();
+
+    if (!courseUrl) {
+      throw new Error(
+        'Course Eldiru tidak terdeteksi di tab ini. Buka halaman quiz atau halaman course Eldiru terlebih dahulu.'
+      );
+    }
+
+    if (globalThis.EldiruUtils.isForbiddenEldiruActivity(courseUrl)) {
+      throw new Error('URL ditolak oleh Eldiru Safety Guard.');
+    }
+
+    // If current tab IS already the exact course page, parse directly without extra network round-trip
+    let currentClean = '';
+    try {
+      const cur = new URL(window.location.href);
+      const tgt = new URL(courseUrl);
+      if (
+        cur.origin === tgt.origin &&
+        cur.pathname === tgt.pathname &&
+        cur.searchParams.get('id') === tgt.searchParams.get('id')
+      ) {
+        currentClean = courseUrl;
+      }
+    } catch (_) {
+      currentClean = '';
+    }
+
+    if (currentClean) {
+      const parsed = globalThis.EldiruUtils.extractCourseMaterialsFromDocument(document, courseUrl);
+      return {
+        courseId: parsed.courseId || detected.courseId,
+        courseName: parsed.courseName || detected.courseName,
+        courseUrl: parsed.courseUrl || courseUrl,
+        sections: parsed.sections,
+        totalItems: parsed.totalItems
+      };
+    }
+
+    const { html, finalUrl } = await fetchHtmlWithRetry(courseUrl);
+    const parser = new DOMParser();
+    const parsedDoc = parser.parseFromString(html, 'text/html');
+    if (isLoginRedirect(finalUrl, parsedDoc)) {
+      throw new Error('Sesi Eldiru habis atau diarahkan ke halaman login. Silakan login ulang.');
+    }
+
+    const parsed = globalThis.EldiruUtils.extractCourseMaterialsFromDocument(parsedDoc, finalUrl || courseUrl);
+    return {
+      courseId: parsed.courseId || detected.courseId,
+      courseName: parsed.courseName || detected.courseName,
+      courseUrl: parsed.courseUrl || finalUrl || courseUrl,
+      sections: parsed.sections,
+      totalItems: parsed.totalItems
+    };
+  }
+
+  async function downloadEldiruFileObject(fileUrl, fallbackTitle) {
+    if (globalThis.EldiruUtils.isForbiddenEldiruActivity(fileUrl)) {
+      throw new Error('Aktivitas diblokir oleh Eldiru Safety Guard.');
+    }
+
+    let response = await fetch(fileUrl, { credentials: 'include', method: 'GET' });
+    if (!response.ok) {
+      throw new Error(`Gagal mengunduh materi (HTTP ${response.status}).`);
+    }
+
+    let finalUrl = response.url || fileUrl;
+    let contentType = String(response.headers.get('content-type') || '').toLowerCase();
+
+    // Moodle mod/resource/view.php may return an HTML wrapper page containing the real pluginfile.php link
+    if (contentType.includes('text/html')) {
+      const html = await response.text();
+      const parser = new DOMParser();
+      const parsedDoc = parser.parseFromString(html, 'text/html');
+      if (isLoginRedirect(finalUrl, parsedDoc)) {
+        throw new Error('Sesi Eldiru habis saat mengunduh materi. Silakan login ulang.');
+      }
+
+      const resolvedPluginfileUrl = globalThis.EldiruUtils.resolveResourcePluginfileUrlFromDocument(
+        parsedDoc,
+        finalUrl
+      );
+      if (!resolvedPluginfileUrl) {
+        throw new Error(`Tidak ditemukan tautan file yang dapat diunduh pada "${fallbackTitle}".`);
+      }
+
+      response = await fetch(resolvedPluginfileUrl, { credentials: 'include', method: 'GET' });
+      if (!response.ok) {
+        throw new Error(`Gagal mengunduh berkas pluginfile (HTTP ${response.status}).`);
+      }
+      finalUrl = response.url || resolvedPluginfileUrl;
+      contentType = String(response.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('text/html')) {
+        throw new Error(`"${fallbackTitle}" mengarah ke halaman HTML, bukan berkas materi.`);
+      }
+    }
+
+    const blob = await response.blob();
+    if (blob.size > MAX_COURSE_FILE_BYTES) {
+      const sizeMb = (blob.size / (1024 * 1024)).toFixed(1);
+      throw new Error(`"${fallbackTitle}" terlalu besar (${sizeMb} MB, maks. 28 MB).`);
+    }
+
+    const cdHeader = response.headers.get('content-disposition') || '';
+    let rawFilename = globalThis.EldiruUtils.parseContentDispositionFilename(cdHeader);
+    if (!rawFilename) {
+      try {
+        const lastSeg = new URL(finalUrl).pathname.split('/').pop() || '';
+        const decoded = decodeURIComponent(lastSeg);
+        if (decoded && decoded !== 'view.php' && decoded !== 'pluginfile.php') {
+          rawFilename = decoded;
+        }
+      } catch (_) {
+        rawFilename = '';
+      }
+    }
+
+    const mimeType = String(blob.type || contentType.split(';')[0] || 'application/octet-stream').trim();
+    const name = sanitizeDownloadedFilename(rawFilename, fallbackTitle, mimeType);
+    const dataUrl = await blobToDataUrl(blob);
+    const commaIdx = dataUrl.indexOf(',');
+    const base64Data = commaIdx !== -1 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+
+    return {
+      name,
+      mimeType,
+      size: blob.size,
+      kind: 'binary',
+      base64Data,
+      textContent: ''
+    };
+  }
+
+  async function fetchEldiruCourseMaterial(item) {
+    if (!item || !item.url) {
+      throw new Error('Data materi tidak valid.');
+    }
+    if (globalThis.EldiruUtils.isForbiddenEldiruActivity(`${item.url} ${item.title || ''}`)) {
+      throw new Error('Akses ditolak oleh Eldiru Safety Guard.');
+    }
+
+    if (item.kind === 'page') {
+      const { html, finalUrl } = await fetchHtmlWithRetry(item.url);
+      const parser = new DOMParser();
+      const parsedDoc = parser.parseFromString(html, 'text/html');
+      if (isLoginRedirect(finalUrl, parsedDoc)) {
+        throw new Error('Sesi Eldiru habis saat membaca halaman materi.');
+      }
+      const extracted = globalThis.EldiruUtils.extractPageTextFromDocument(
+        parsedDoc,
+        finalUrl,
+        item.title || 'Materi Eldiru'
+      );
+      if (!extracted.text) {
+        throw new Error(`Halaman "${item.title}" tidak memiliki konten teks.`);
+      }
+      const name = sanitizeDownloadedFilename(`${extracted.title}.txt`, item.title, 'text/plain');
+      const size = new Blob([extracted.text]).size;
+      return [
+        {
+          name,
+          mimeType: 'text/plain',
+          size,
+          kind: 'text',
+          base64Data: '',
+          textContent: extracted.text
+        }
+      ];
+    }
+
+    if (item.kind === 'folder') {
+      const { html, finalUrl } = await fetchHtmlWithRetry(item.url);
+      const parser = new DOMParser();
+      const parsedDoc = parser.parseFromString(html, 'text/html');
+      if (isLoginRedirect(finalUrl, parsedDoc)) {
+        throw new Error('Sesi Eldiru habis saat membaca folder materi.');
+      }
+      const folderLinks = globalThis.EldiruUtils.extractFolderFilesFromDocument(parsedDoc, finalUrl);
+      if (folderLinks.length === 0) {
+        throw new Error(`Folder "${item.title}" kosong atau tidak memiliki berkas.`);
+      }
+      const out = [];
+      for (const f of folderLinks.slice(0, MAX_FOLDER_FILES)) {
+        const downloaded = await downloadEldiruFileObject(f.url, f.title);
+        out.push(downloaded);
+      }
+      return out;
+    }
+
+    const downloaded = await downloadEldiruFileObject(item.url, item.title || 'Materi Eldiru');
+    return [downloaded];
+  }
+
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || !message.type) return false;
 
@@ -329,6 +565,30 @@
         sendResponse({ ok: false, error: err?.message || 'Gagal mendeteksi halaman quiz.' });
       }
       return false;
+    }
+
+    if (message.type === 'ELDIRU_LIST_COURSE_MATERIALS') {
+      listEldiruCourseMaterials(message.courseUrl)
+        .then((data) => sendResponse({ ok: true, data }))
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            error: err?.message || 'Gagal mengambil daftar materi course dari Eldiru.'
+          })
+        );
+      return true;
+    }
+
+    if (message.type === 'ELDIRU_FETCH_COURSE_MATERIAL') {
+      fetchEldiruCourseMaterial(message.item)
+        .then((files) => sendResponse({ ok: true, files }))
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            error: err?.message || 'Gagal mengunduh materi course dari Eldiru.'
+          })
+        );
+      return true;
     }
 
     if (message.type === 'ELDIRU_ABORT_SCAN') {
