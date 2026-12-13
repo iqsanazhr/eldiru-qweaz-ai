@@ -1786,28 +1786,50 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'QWEAZ_GEMINI_WEB_WAKE_ME') {
     const geminiTabId = sender?.tab?.id ?? activeAi.geminiTabId;
     const returnTabId = activeAi.tabId;
-    const holdMs = Math.min(800, Math.max(200, Number(message.holdMs) || 350));
+    const holdMs = Math.min(900, Math.max(250, Number(message.holdMs) || 400));
 
     (async () => {
       try {
-        if (geminiTabId && (!activeAi.ownedGeminiWindowId || message.forcePopupRestore)) {
-          const gTab = await chrome.tabs.get(geminiTabId).catch(() => null);
-          const sameWindow = returnTabId
-            ? (await chrome.tabs.get(returnTabId).catch(() => null))?.windowId === gTab?.windowId
-            : false;
+        if (!geminiTabId) {
+          sendResponse({ ok: true, woke: false });
+          return;
+        }
+        const gTab = await chrome.tabs.get(geminiTabId).catch(() => null);
+        if (!gTab?.id) {
+          sendResponse({ ok: true, woke: false });
+          return;
+        }
 
-          if (gTab?.id && !gTab.active && sameWindow) {
-            await chrome.tabs.update(gTab.id, { active: true }).catch(() => {});
-            await sleep(holdMs);
-            if (returnTabId && returnTabId !== gTab.id) {
-              await chrome.tabs.update(returnTabId, { active: true }).catch(() => {});
-            }
+        // Case 1: Separate popup window (minimized_popup) — briefly un-minimize without stealing focus
+        if (activeAi.ownedGeminiWindowId && gTab.windowId === activeAi.ownedGeminiWindowId) {
+          await chrome.windows
+            .update(activeAi.ownedGeminiWindowId, { state: 'normal', focused: false })
+            .catch(() => {});
+          await sleep(holdMs);
+          if (activeAi.status === 'running') {
+            await chrome.windows
+              .update(activeAi.ownedGeminiWindowId, { state: 'minimized' })
+              .catch(() => {});
           }
+          sendResponse({ ok: true, woke: true, mode: 'popup' });
+          return;
+        }
+
+        // Case 2: Background tab in the same window OR another browser window
+        const rTab = returnTabId ? await chrome.tabs.get(returnTabId).catch(() => null) : null;
+        if (!gTab.active) {
+          await chrome.tabs.update(gTab.id, { active: true }).catch(() => {});
+          await sleep(holdMs);
+          if (rTab?.id && rTab.id !== gTab.id && rTab.windowId === gTab.windowId) {
+            await chrome.tabs.update(rTab.id, { active: true }).catch(() => {});
+          }
+          sendResponse({ ok: true, woke: true, mode: 'tab' });
+          return;
         }
       } catch (_) {
-        // ignore tab focus errors
+        // ignore tab/window errors
       }
-      sendResponse({ ok: true });
+      sendResponse({ ok: true, woke: false });
     })();
     return true;
   }

@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  const BRIDGE_VERSION = 5;
+  const BRIDGE_VERSION = 6;
   if (globalThis.__QWEAZ_GEMINI_WEB_BRIDGE_VERSION__ === BRIDGE_VERSION) {
     return;
   }
@@ -757,22 +757,33 @@
             retryCount += 1;
             lastRetryAt = Date.now();
             if (document.hidden) {
-              await requestBackgroundWakePulse(400);
+              await requestBackgroundWakePulse(450);
+              await sleep(180);
             }
             const retryBtn = getSendButton();
+            const stateTag = document.hidden ? 'bg' : 'vis';
             if (retryBtn) {
+              const bLabel = String(retryBtn.getAttribute?.('aria-label') || retryBtn.className || 'btn')
+                .trim()
+                .slice(0, 18);
+              edNow?.focus?.();
               syncEditorValueEvents(edNow, prompt);
               clickButtonReliably(retryBtn);
+              await sleep(160);
+              if ((edNow?.textContent || edNow?.value || '').trim().length > 0 && !isGeneratingOrThinking()) {
+                triggerEnterOnEditor(edNow);
+              }
               sendProgress(
                 solveId,
-                `Mengirim ulang ke Gemini Web (percobaan ${retryCount + 1}, draft ${remainingLen} kar)...`
+                `Mengirim ulang ke Gemini Web (#${retryCount + 1}, ${remainingLen} kar, ${stateTag}, "${bLabel}")...`
               );
             } else {
+              edNow?.focus?.();
               syncEditorValueEvents(edNow, prompt);
               triggerEnterOnEditor(edNow);
               sendProgress(
                 solveId,
-                `Mencoba Enter kirim ke Gemini Web (percobaan ${retryCount + 1}, draft ${remainingLen} kar)...`
+                `Mencoba Enter kirim ke Gemini Web (#${retryCount + 1}, ${remainingLen} kar, ${stateTag})...`
               );
             }
           }
