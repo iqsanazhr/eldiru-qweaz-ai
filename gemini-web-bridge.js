@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  const BRIDGE_VERSION = 4;
+  const BRIDGE_VERSION = 5;
   if (globalThis.__QWEAZ_GEMINI_WEB_BRIDGE_VERSION__ === BRIDGE_VERSION) {
     return;
   }
@@ -636,6 +636,18 @@
     } else {
       triggerEnterOnEditor(editor);
     }
+
+    // If Edge throttled this background tab, briefly pulse visibility (350ms) so Angular flushes & sends immediately
+    if (document.hidden) {
+      await requestBackgroundWakePulse(350);
+      await sleep(180);
+      const stillDraft = (editor.textContent || editor.value || '').trim().length > 0;
+      if (stillDraft && !isGeneratingOrThinking()) {
+        const retryBtn = getSendButton();
+        if (retryBtn) clickButtonReliably(retryBtn);
+        else triggerEnterOnEditor(editor);
+      }
+    }
   }
 
   function waitForDomOrTimeout(targetNode, ms = 250) {
@@ -669,6 +681,16 @@
         }
       }
     });
+  }
+
+  function requestBackgroundWakePulse(holdMs = 350) {
+    if (!document.hidden) return Promise.resolve();
+    return chrome.runtime
+      .sendMessage({
+        type: 'QWEAZ_GEMINI_WEB_WAKE_ME',
+        holdMs
+      })
+      .catch(() => {});
   }
 
   function sendProgress(solveId, statusText) {
@@ -734,6 +756,9 @@
           } else {
             retryCount += 1;
             lastRetryAt = Date.now();
+            if (document.hidden) {
+              await requestBackgroundWakePulse(400);
+            }
             const retryBtn = getSendButton();
             if (retryBtn) {
               syncEditorValueEvents(edNow, prompt);

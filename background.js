@@ -1783,6 +1783,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
   }
 
+  if (message.type === 'QWEAZ_GEMINI_WEB_WAKE_ME') {
+    const geminiTabId = sender?.tab?.id ?? activeAi.geminiTabId;
+    const returnTabId = activeAi.tabId;
+    const holdMs = Math.min(800, Math.max(200, Number(message.holdMs) || 350));
+
+    (async () => {
+      try {
+        if (geminiTabId && (!activeAi.ownedGeminiWindowId || message.forcePopupRestore)) {
+          const gTab = await chrome.tabs.get(geminiTabId).catch(() => null);
+          const sameWindow = returnTabId
+            ? (await chrome.tabs.get(returnTabId).catch(() => null))?.windowId === gTab?.windowId
+            : false;
+
+          if (gTab?.id && !gTab.active && sameWindow) {
+            await chrome.tabs.update(gTab.id, { active: true }).catch(() => {});
+            await sleep(holdMs);
+            if (returnTabId && returnTabId !== gTab.id) {
+              await chrome.tabs.update(returnTabId, { active: true }).catch(() => {});
+            }
+          }
+        }
+      } catch (_) {
+        // ignore tab focus errors
+      }
+      sendResponse({ ok: true });
+    })();
+    return true;
+  }
+
   if (message.type === 'QWEAZ_GEMINI_WEB_DONE') {
     if (pendingGeminiWebJob && pendingGeminiWebJob.solveId === message.solveId) {
       pendingGeminiWebJob.resolve(message.text || '');
