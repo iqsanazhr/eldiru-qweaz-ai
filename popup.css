@@ -962,7 +962,9 @@ input[type="checkbox"]:not(:disabled) {
   cursor: pointer;
 }
 
-.field-group input:focus,
+.field-group input[type="text"]:focus,
+.field-group input[type="password"]:focus,
+.field-group input[type="url"]:focus,
 .field-group select:focus {
   background: var(--surface);
   border-color: var(--blue-primary);
@@ -1263,9 +1265,22 @@ input[type="checkbox"]:not(:disabled) {
   margin: 0;
   appearance: none;
   -webkit-appearance: none;
-  background: transparent;
+  background: transparent !important;
+  border: none !important;
   cursor: pointer;
   z-index: 2;
+}
+
+.agy-effort-range:focus,
+.agy-effort-range:active {
+  background: transparent !important;
+  outline: none;
+}
+
+.agy-effort-range:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px rgba(91, 108, 240, 0.35),
+    0 2px 8px rgba(20, 51, 82, 0.24);
 }
 
 .agy-effort-range::-webkit-slider-thumb {

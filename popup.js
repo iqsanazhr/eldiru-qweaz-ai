@@ -262,10 +262,9 @@
     els.inputAgyEffortSlider.max = String(maxIdx);
     els.inputAgyEffortSlider.value = String(clampedIdx);
 
-    const pct = maxIdx > 0 ? (clampedIdx / maxIdx) * 100 : 100;
-    // Keep thumb visually centered inside track fill edge
-    const fillPct = Math.max(12, Math.min(100, pct === 0 ? 12 : pct));
-    els.agyEffortTrackFill.style.width = `${fillPct}%`;
+    const ratio = maxIdx > 0 ? clampedIdx / maxIdx : 1;
+    // Align purple gradient pill edge cleanly with the 24px circular thumb at every stop
+    els.agyEffortTrackFill.style.width = `calc(24px + (100% - 24px) * ${ratio})`;
 
     els.agyEffortDots.innerHTML = '';
     for (let i = 0; i <= maxIdx; i += 1) {
