@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  const BRIDGE_VERSION = 3;
+  const BRIDGE_VERSION = 4;
   if (globalThis.__QWEAZ_GEMINI_WEB_BRIDGE_VERSION__ === BRIDGE_VERSION) {
     return;
   }
@@ -180,6 +180,11 @@
         const btns = document.querySelectorAll(sel);
         for (const b of btns) {
           const ariaDisabled = b.getAttribute('aria-disabled') === 'true';
+          const label = String(b.getAttribute?.('aria-label') || '').toLowerCase();
+          // Never accidentally click Stop / Mic / Cancel / Voice buttons
+          if (/stop|berhenti|hentikan|mic|mikrofon|voice|suara|cancel|batal/.test(label)) {
+            continue;
+          }
           if (isVisible(b) && !b.disabled && !ariaDisabled) {
             return b;
           }
@@ -718,16 +723,33 @@
           showBadge('Qweaz: Gemini Web sedang berpikir...', '#7c3aed');
           sendProgress(solveId, 'Gemini Web sedang berpikir...');
         } else if (retryCount < 6 && Date.now() - lastRetryAt > 2800) {
-          retryCount += 1;
-          lastRetryAt = Date.now();
           const edNow = getEditor();
-          const retryBtn = getSendButton();
-          if (retryBtn) {
-            clickButtonReliably(retryBtn);
-            sendProgress(solveId, `Mengirim ulang ke Gemini Web (percobaan ${retryCount + 1})...`);
-          } else if (edNow && (edNow.textContent || edNow.value || '').trim().length > 0) {
-            syncEditorValueEvents(edNow, prompt);
-            triggerEnterOnEditor(edNow);
+          const remainingLen = edNow ? (edNow.textContent || edNow.value || '').trim().length : 0;
+          // Only retry sending if the prompt text is STILL sitting inside the editor.
+          // If the editor is already empty, the message was already sent and Gemini is processing/uploading.
+          if (remainingLen === 0) {
+            lastRetryAt = Date.now();
+            showBadge('Qweaz: Menunggu respons Gemini Web...', '#7c3aed');
+            sendProgress(solveId, 'Pesan sudah terkirim — menunggu Gemini Web mulai menjawab...');
+          } else {
+            retryCount += 1;
+            lastRetryAt = Date.now();
+            const retryBtn = getSendButton();
+            if (retryBtn) {
+              syncEditorValueEvents(edNow, prompt);
+              clickButtonReliably(retryBtn);
+              sendProgress(
+                solveId,
+                `Mengirim ulang ke Gemini Web (percobaan ${retryCount + 1}, draft ${remainingLen} kar)...`
+              );
+            } else {
+              syncEditorValueEvents(edNow, prompt);
+              triggerEnterOnEditor(edNow);
+              sendProgress(
+                solveId,
+                `Mencoba Enter kirim ke Gemini Web (percobaan ${retryCount + 1}, draft ${remainingLen} kar)...`
+              );
+            }
           }
         }
 
