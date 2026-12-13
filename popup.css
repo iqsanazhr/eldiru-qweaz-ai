@@ -1222,7 +1222,7 @@ input[type="checkbox"]:not(:disabled) {
   border-radius: var(--radius-pill);
   background: #e5e8f0;
   overflow: hidden;
-  box-shadow: inset 0 1px 2px rgba(20, 51, 82, 0.10);
+  box-shadow: inset 0 1px 2px rgba(20, 51, 82, 0.12);
 }
 
 .agy-effort-track-fill {
@@ -1232,12 +1232,137 @@ input[type="checkbox"]:not(:disabled) {
   bottom: 0;
   width: 66%;
   border-radius: var(--radius-pill);
-  background:
-    radial-gradient(circle at 22% 35%, rgba(255, 255, 255, 0.55) 0, rgba(255, 255, 255, 0.55) 1.2px, transparent 1.6px),
-    radial-gradient(circle at 46% 68%, rgba(255, 255, 255, 0.45) 0, rgba(255, 255, 255, 0.45) 1px, transparent 1.5px),
-    radial-gradient(circle at 68% 30%, rgba(255, 255, 255, 0.50) 0, rgba(255, 255, 255, 0.50) 1.3px, transparent 1.7px),
-    linear-gradient(90deg, #3c3e9c 0%, #5b5bd6 52%, #8c5cf6 100%);
-  transition: width 0.16s var(--ease-emil);
+  overflow: hidden;
+  --effort-speed: 4s;
+  --effort-star-speed: 14s;
+  background: linear-gradient(
+    90deg,
+    #34368a 0%,
+    #4c4fd0 24%,
+    #7456f2 50%,
+    #9660f8 74%,
+    #4c4fd0 88%,
+    #34368a 100%
+  );
+  background-size: 240% 100%;
+  animation: codexAuroraFlow var(--effort-speed) linear infinite;
+  box-shadow: 0 0 12px rgba(108, 92, 231, 0.36);
+  transition:
+    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.24s var(--ease-emil);
+}
+
+/* Codex-style flowing glossy sheen sweep across the cosmic fill */
+.agy-effort-track-fill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 18%,
+    rgba(255, 255, 255, 0.08) 38%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0.08) 62%,
+    transparent 82%
+  );
+  background-size: 220% 100%;
+  animation: codexSheen var(--effort-speed) ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Codex-style drifting & twinkling micro-starfield */
+.agy-effort-track-fill::after {
+  content: '';
+  position: absolute;
+  inset: -4px -24px;
+  background-image:
+    radial-gradient(1.5px 1.5px at 14px 7px, rgba(255, 255, 255, 0.92), transparent 68%),
+    radial-gradient(1.2px 1.2px at 42px 17px, rgba(255, 255, 255, 0.78), transparent 68%),
+    radial-gradient(1.8px 1.8px at 74px 9px, rgba(255, 255, 255, 0.95), transparent 68%),
+    radial-gradient(1.1px 1.1px at 104px 19px, rgba(224, 215, 255, 0.85), transparent 68%),
+    radial-gradient(1.6px 1.6px at 136px 8px, rgba(255, 255, 255, 0.88), transparent 68%),
+    radial-gradient(1.2px 1.2px at 168px 15px, rgba(255, 255, 255, 0.72), transparent 68%),
+    radial-gradient(1px 1px at 194px 11px, rgba(255, 255, 255, 0.90), transparent 68%);
+  background-size: 210px 28px;
+  background-repeat: repeat-x;
+  animation:
+    codexStarDrift var(--effort-star-speed) linear infinite,
+    codexStarTwinkle 2.6s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+/* Dynamic intensity per reasoning effort level */
+.agy-effort-track-fill[data-effort="low"],
+.agy-effort-track-fill[data-effort="none"],
+.agy-effort-track-fill[data-effort="minimal"] {
+  --effort-speed: 6s;
+  --effort-star-speed: 22s;
+  box-shadow: 0 0 8px rgba(76, 79, 208, 0.25);
+}
+
+.agy-effort-track-fill[data-effort="medium"] {
+  --effort-speed: 4.2s;
+  --effort-star-speed: 14s;
+  box-shadow: 0 0 12px rgba(108, 92, 231, 0.36);
+}
+
+.agy-effort-track-fill[data-effort="high"] {
+  --effort-speed: 2.9s;
+  --effort-star-speed: 9.5s;
+  box-shadow: 0 0 16px rgba(140, 92, 246, 0.52);
+}
+
+.agy-effort-track-fill[data-effort="xhigh"],
+.agy-effort-track-fill[data-effort="max"] {
+  --effort-speed: 2.1s;
+  --effort-star-speed: 6.5s;
+  background: linear-gradient(
+    90deg,
+    #3d3499 0%,
+    #6346e8 22%,
+    #a855f7 48%,
+    #c084fc 68%,
+    #7c3aed 86%,
+    #3d3499 100%
+  );
+  background-size: 240% 100%;
+  box-shadow: 0 0 19px rgba(168, 85, 247, 0.62);
+}
+
+@keyframes codexAuroraFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 240% 50%;
+  }
+}
+
+@keyframes codexSheen {
+  0% {
+    background-position: -120% 0;
+  }
+  100% {
+    background-position: 220% 0;
+  }
+}
+
+@keyframes codexStarDrift {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(210px);
+  }
+}
+
+@keyframes codexStarTwinkle {
+  0% {
+    opacity: 0.52;
+  }
+  100% {
+    opacity: 1;
+  }
 }
 
 .agy-effort-dots {
@@ -1248,13 +1373,15 @@ input[type="checkbox"]:not(:disabled) {
   justify-content: space-between;
   padding: 0 11px;
   pointer-events: none;
+  z-index: 1;
 }
 
 .agy-effort-dot {
   width: 3.5px;
   height: 3.5px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.35);
 }
 
 .agy-effort-range {
@@ -1279,8 +1406,8 @@ input[type="checkbox"]:not(:disabled) {
 
 .agy-effort-range:focus-visible::-webkit-slider-thumb {
   box-shadow:
-    0 0 0 3px rgba(91, 108, 240, 0.35),
-    0 2px 8px rgba(20, 51, 82, 0.24);
+    0 0 0 3px rgba(108, 92, 231, 0.38),
+    0 2px 10px rgba(76, 79, 208, 0.35);
 }
 
 .agy-effort-range::-webkit-slider-thumb {
@@ -1289,14 +1416,23 @@ input[type="checkbox"]:not(:disabled) {
   height: 24px;
   border-radius: 50%;
   background: #ffffff;
-  border: 1.5px solid rgba(91, 91, 214, 0.25);
-  box-shadow: 0 2px 8px rgba(20, 51, 82, 0.24);
+  border: 1.5px solid rgba(108, 92, 231, 0.30);
+  box-shadow:
+    0 2px 8px rgba(20, 51, 82, 0.24),
+    0 0 10px rgba(124, 92, 246, 0.28);
   cursor: pointer;
-  transition: transform 0.14s var(--ease-emil);
+  transition: transform 0.16s var(--ease-emil), box-shadow 0.16s var(--ease-emil);
 }
 
 .agy-effort-range::-webkit-slider-thumb:hover {
-  transform: scale(1.06);
+  transform: scale(1.08);
+  box-shadow:
+    0 3px 10px rgba(20, 51, 82, 0.28),
+    0 0 14px rgba(140, 92, 246, 0.48);
+}
+
+.agy-effort-range:active::-webkit-slider-thumb {
+  transform: scale(0.98);
 }
 
 .ai-shared-opts {
@@ -1679,7 +1815,10 @@ input[type="checkbox"]:not(:disabled) {
     animation: none;
     width: 100%;
   }
-  .ai-live-dot {
+  .ai-live-dot,
+  .agy-effort-track-fill,
+  .agy-effort-track-fill::before,
+  .agy-effort-track-fill::after {
     animation: none;
   }
 }

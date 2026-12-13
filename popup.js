@@ -265,6 +265,7 @@
     const ratio = maxIdx > 0 ? clampedIdx / maxIdx : 1;
     // Align purple gradient pill edge cleanly with the 24px circular thumb at every stop
     els.agyEffortTrackFill.style.width = `calc(24px + (100% - 24px) * ${ratio})`;
+    els.agyEffortTrackFill.dataset.effort = String(activeTier.label || 'medium').toLowerCase();
 
     els.agyEffortDots.innerHTML = '';
     for (let i = 0; i <= maxIdx; i += 1) {
