@@ -189,4 +189,64 @@ bridge\install-native-host.cmd
 3. Klik **Load unpacked** (*Muat yang belum dibuka*) lalu pilih folder `eldiru-qweaz-ai` yang berisi `manifest.json`.
 4. Pin ikon **Eldiru Qweaz** di toolbar browser, buka halaman kuis Eldiru (`attempt.php` / `review.php` / `summary.php`), lalu klik **Mulai Mode Simple** atau sesuaikan provider di tab **AI**.
 
+---
+
+## 🛠️ Cara Pasang & Aktivasi AGY CLI (Opsional)
+
+Gunakan mode **AGY CLI** bila Anda ingin proses menjawab **100% di latar belakang tanpa membuka tab/popup Gemini Web**, lengkap dengan **live status bar** (PID, sesi, timer detik, log real-time) dan **Model Picker otomatis sesuai akun AGY** beserta slider *Reasoning Effort* ala Codex.
+
+### 1. Prasyarat
+- **Node.js 20+** terpasang di komputer (`node -v`).
+- **Antigravity CLI (`agy.exe`)** sudah terpasang (biasanya berada di `%LOCALAPPDATA%\agy\bin\agy.exe`) dan masuk ke `PATH`.
+- Ekstensi **Eldiru Qweaz** sudah terpasang di browser (*Load unpacked*).
+
+### 2. Verifikasi & Login Akun AGY CLI
+Buka terminal (PowerShell / Command Prompt) lalu jalankan:
+
+```powershell
+# Pastikan perintah agy dikenali & Node.js 20+ tersedia
+node -v
+agy --help
+
+# Login ke akun Antigravity Anda (cukup sekali)
+agy login
+
+# Cek daftar model yang tersedia di akun Anda
+agy models
+```
+
+> Jika perintah `agy` belum ditemukan di `PATH`, jalankan `agy install` dari folder instalasinya atau tambahkan `%LOCALAPPDATA%\agy\bin` ke **Environment Variables → Path** Windows, lalu buka ulang terminal.
+
+### 3. Hubungkan ke Ekstensi (1-Klik Native Messaging)
+Jalankan skrip registrasi **sekali saja** dari dalam folder repositori:
+
+```powershell
+bridge\install-native-host.cmd
+```
+
+Skrip ini otomatis mendaftarkan `com.qweaz.agybridge` ke Registry Windows (Microsoft Edge, Google Chrome, dan Brave) agar tombol **Aktifkan Bridge** / **Matikan Bridge** dapat berjalan langsung dari popup ekstensi. *(Masukkan **Extension ID** Anda dari `edge://extensions` bila diminta.)*
+
+### 4. Mulai Menggunakan AGY CLI di Popup
+1. Klik **Reload (↻)** pada kartu **Eldiru Qweaz** di `edge://extensions`.
+2. Buka popup → tab **AI** → pilih **AGY CLI**.
+3. Klik **Aktifkan Bridge** — status berubah menjadi **`Bridge: Aktif`** dan daftar model akun Anda otomatis terisi ke **Model Picker**.
+4. Pilih keluarga model (misal *Gemini 4 Neon*, *Gemini 4 Carbon*, *Claude Sonnet*) lalu geser **Reasoning Effort** (*Low / Medium / High / XHigh*).
+5. Klik **Jawab Soal** (atau **Mulai Mode Simple** di tab **Ambil**).
+
+<details>
+<summary><b>⚙️ Opsi Alternatif: Jalankan Bridge AGY CLI Secara Manual</b></summary>
+<br/>
+
+Jika tidak ingin mendaftarkan Native Messaging Host, jalankan server loopback (`http://127.0.0.1:48321`) secara manual kapan pun Anda memakai mode **AGY CLI**:
+
+```powershell
+bridge\start-agy-bridge.cmd
+# atau langsung dengan Node.js:
+node bridge\agy-bridge.mjs
+```
+
+Biarkan jendela terminal terbuka selama mengerjakan kuis.
+
+</details>
+
 > **Privasi & Keamanan Ujian:** Seluruh ekstraksi soal, materi course, dan pengisian jawaban berjalan **100% lokal** di browser Anda (kredensial lokal seperti `bridge/com.qweaz.agybridge.json` di-gitignore). Mode Simple maupun Mode Input **tidak pernah menekan tombol *Finish attempt*** secara otomatis, sehingga pemeriksaan dan pengiriman akhir tetap sepenuhnya di tangan Anda. Jika menarik pembaruan baru (`git pull`), cukup klik ikon **Reload (↻)** pada kartu ekstensi di browser.
