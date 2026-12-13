@@ -1384,4 +1384,29 @@ test('Eldiru course material parser detects course info, extracts materials, and
     EldiruUtils.parseContentDispositionFilename('attachment; filename="Modul_3NF.pdf"'),
     'Modul_3NF.pdf'
   );
+
+  // 5. Activity navigation ("Jump to..." + "Previous activity: materi KIP UNSOED") fallback & safety guard
+  const navQuizDoc = parseHtmlDocument(`
+    <html><body class="course-999">
+      <div class="activity-navigation">
+        <a id="prev-activity-link" href="/mod/resource/view.php?id=554759">Previous activity: materi KIP UNSOED</a>
+        <select id="jump-to-activity">
+          <option value="">Jump to...</option>
+          <option value="/mod/resource/view.php?id=554759">materi KIP UNSOED</option>
+          <option value="/mod/page/view.php?id=554755">Panduan KKN 2027</option>
+          <option value="/mod/choicegroup/view.php?id=554750">Pemilihan Kelompok KKN</option>
+          <option value="/mod/assign/view.php?id=554761">Pengumpulan Laporan</option>
+        </select>
+      </div>
+    </body></html>
+  `);
+  const navMats = EldiruUtils.extractActivityNavMaterials(
+    navQuizDoc,
+    'https://eldiru.unsoed.ac.id/mod/quiz/attempt.php?attempt=998931&cmid=554760'
+  );
+  assert.equal(navMats.length, 2);
+  assert.equal(navMats[0].title, 'materi KIP UNSOED');
+  assert.equal(navMats[0].kind, 'resource');
+  assert.equal(navMats[1].title, 'Panduan KKN 2027');
+  assert.equal(navMats[1].kind, 'page');
 });

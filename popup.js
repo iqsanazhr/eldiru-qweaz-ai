@@ -798,6 +798,63 @@
     updateEldiruPickerButtons();
   }
 
+  async function sendCourseBridgeMessage(bgType, contentType, payload = {}) {
+    const bgRes = await chrome.runtime
+      .sendMessage({
+        type: bgType,
+        ...payload
+      })
+      .catch(() => null);
+
+    if (bgRes && typeof bgRes === 'object') {
+      return bgRes;
+    }
+
+    // Fallback when popup.js loaded fresh from disk while background.js service worker hasn't reloaded yet
+    let targetTabId = payload.tabId ?? activeTabId;
+    if (!targetTabId && chrome?.tabs?.query) {
+      const tabs = await chrome.tabs.query({ currentWindow: true }).catch(() => []);
+      const candidate =
+        tabs.find((t) => /eldiru\.|\/mod\/quiz\/|\/course\/view\.php/i.test(String(t.url || ''))) ||
+        tabs.find((t) => t.active && /^https?:\/\//i.test(String(t.url || '')));
+      targetTabId = candidate?.id ?? null;
+    }
+
+    if (!targetTabId) {
+      return {
+        ok: false,
+        error: 'Tab Eldiru tidak ditemukan. Buka halaman quiz/course Eldiru lalu Reload ekstensi di edge://extensions.'
+      };
+    }
+
+    try {
+      if (chrome?.scripting?.executeScript) {
+        await chrome.scripting.executeScript({
+          target: { tabId: targetTabId },
+          files: ['lib/parser-utils.js', 'content.js']
+        });
+      }
+      const directRes = await chrome.tabs.sendMessage(targetTabId, {
+        type: contentType,
+        ...payload
+      });
+      if (directRes && typeof directRes === 'object') {
+        return { ...directRes, tabId: targetTabId };
+      }
+      return {
+        ok: false,
+        error: 'Ekstensi perlu di-Reload (↻) di edge://extensions dan refresh halaman Eldiru sekali.'
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error:
+          err?.message ||
+          'Gagal terhubung ke halaman Eldiru. Klik Reload (↻) ekstensi di edge://extensions lalu coba lagi.'
+      };
+    }
+  }
+
   async function loadEldiruCourseMaterials() {
     if (isEldiruMaterialsBusy) return;
     isEldiruMaterialsBusy = true;
@@ -806,8 +863,7 @@
     showContextFeedback('Memindai daftar materi course dari Eldiru (read-only)...', 'info');
 
     try {
-      const res = await chrome.runtime.sendMessage({
-        type: 'BG_LIST_COURSE_MATERIALS',
+      const res = await sendCourseBridgeMessage('BG_LIST_COURSE_MATERIALS', 'ELDIRU_LIST_COURSE_MATERIALS', {
         tabId: activeTabId,
         courseUrl: detectedData?.courseUrl || ''
       });
@@ -867,13 +923,10 @@
         els.btnImportEldiruMaterials.textContent = `Mengunduh ${i + 1}/${chosen.length}...`;
         showContextFeedback(`Mengunduh (${i + 1}/${chosen.length}): ${item.title}...`, 'info');
 
-        const res = await chrome.runtime
-          .sendMessage({
-            type: 'BG_FETCH_COURSE_MATERIAL',
-            tabId: eldiruSourceTabId || activeTabId,
-            item
-          })
-          .catch((err) => ({ ok: false, error: err?.message }));
+        const res = await sendCourseBridgeMessage('BG_FETCH_COURSE_MATERIAL', 'ELDIRU_FETCH_COURSE_MATERIAL', {
+          tabId: eldiruSourceTabId || activeTabId,
+          item
+        });
 
         if (!res?.ok || !Array.isArray(res.files) || res.files.length === 0) {
           fetchErrors.push(`${item.title}: ${res?.error || 'gagal diunduh.'}`);

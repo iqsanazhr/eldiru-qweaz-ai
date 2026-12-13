@@ -5,10 +5,19 @@
 (function () {
   'use strict';
 
-  if (globalThis.__ELDIRU_CONTENT_LOADED__) {
+  const CONTENT_SCRIPT_VERSION = 2;
+  if (globalThis.__ELDIRU_CONTENT_VERSION__ === CONTENT_SCRIPT_VERSION) {
     return;
   }
+  if (typeof globalThis.__ELDIRU_CONTENT_LISTENER__ === 'function') {
+    try {
+      chrome.runtime.onMessage.removeListener(globalThis.__ELDIRU_CONTENT_LISTENER__);
+    } catch (_) {
+      // ignore if previous runtime listener already removed
+    }
+  }
   globalThis.__ELDIRU_CONTENT_LOADED__ = true;
+  globalThis.__ELDIRU_CONTENT_VERSION__ = CONTENT_SCRIPT_VERSION;
 
   const MAX_INLINE_IMAGE_BYTES = 8 * 1024 * 1024;
   let scanAborted = false;
@@ -359,61 +368,148 @@
     return name;
   }
 
+  function mergeNavMaterialsIntoCourse(parsed, navItems) {
+    const sections = Array.isArray(parsed.sections)
+      ? parsed.sections.map((s) => ({ ...s, items: Array.isArray(s.items) ? s.items.slice() : [] }))
+      : [];
+    const seenUrls = new Set();
+    let maxIdx = 0;
+    for (const sec of sections) {
+      for (const item of sec.items) {
+        seenUrls.add(item.url);
+        maxIdx += 1;
+      }
+    }
+
+    const extraItems = [];
+    for (const navItem of navItems || []) {
+      if (!navItem?.url || seenUrls.has(navItem.url)) continue;
+      seenUrls.add(navItem.url);
+      maxIdx += 1;
+      extraItems.push({
+        ...navItem,
+        id: `mat_${maxIdx}`
+      });
+    }
+
+    if (extraItems.length > 0) {
+      sections.push({
+        id: 'section-nav-fallback',
+        name: sections.length > 0 ? 'Materi Lainnya di Course' : 'Materi Course Eldiru',
+        items: extraItems
+      });
+    }
+
+    return {
+      ...parsed,
+      sections,
+      totalItems: maxIdx
+    };
+  }
+
   async function listEldiruCourseMaterials(overrideCourseUrl) {
     const detected = globalThis.EldiruUtils.extractCourseInfo(document, window.location.href);
+    const navFallbackItems = globalThis.EldiruUtils.extractActivityNavMaterials(document, window.location.href);
     const courseUrl = String(overrideCourseUrl || detected.courseUrl || '').trim();
 
-    if (!courseUrl) {
+    if (!courseUrl && navFallbackItems.length === 0) {
       throw new Error(
         'Course Eldiru tidak terdeteksi di tab ini. Buka halaman quiz atau halaman course Eldiru terlebih dahulu.'
       );
     }
 
-    if (globalThis.EldiruUtils.isForbiddenEldiruActivity(courseUrl)) {
+    if (courseUrl && globalThis.EldiruUtils.isForbiddenEldiruActivity(courseUrl)) {
       throw new Error('URL ditolak oleh Eldiru Safety Guard.');
     }
 
-    // If current tab IS already the exact course page, parse directly without extra network round-trip
-    let currentClean = '';
-    try {
-      const cur = new URL(window.location.href);
-      const tgt = new URL(courseUrl);
-      if (
-        cur.origin === tgt.origin &&
-        cur.pathname === tgt.pathname &&
-        cur.searchParams.get('id') === tgt.searchParams.get('id')
-      ) {
-        currentClean = courseUrl;
+    let parsed = {
+      courseId: detected.courseId,
+      courseName: detected.courseName,
+      courseUrl,
+      sections: [],
+      sectionLinks: [],
+      totalItems: 0
+    };
+
+    if (courseUrl) {
+      let isSameCoursePage = false;
+      try {
+        const cur = new URL(window.location.href);
+        const tgt = new URL(courseUrl);
+        isSameCoursePage =
+          cur.origin === tgt.origin &&
+          cur.pathname === tgt.pathname &&
+          cur.searchParams.get('id') === tgt.searchParams.get('id');
+      } catch (_) {
+        isSameCoursePage = false;
       }
-    } catch (_) {
-      currentClean = '';
+
+      if (isSameCoursePage) {
+        parsed = globalThis.EldiruUtils.extractCourseMaterialsFromDocument(document, courseUrl);
+      } else {
+        const { html, finalUrl } = await fetchHtmlWithRetry(courseUrl);
+        const parser = new DOMParser();
+        const parsedDoc = parser.parseFromString(html, 'text/html');
+        if (isLoginRedirect(finalUrl, parsedDoc)) {
+          throw new Error('Sesi Eldiru habis atau diarahkan ke halaman login. Silakan login ulang.');
+        }
+        parsed = globalThis.EldiruUtils.extractCourseMaterialsFromDocument(parsedDoc, finalUrl || courseUrl);
+      }
+
+      // Support single-section-per-page Moodle courses (e.g. KKN / Pelatihan with 12+ topic tabs)
+      if ((parsed.totalItems || 0) === 0 && Array.isArray(parsed.sectionLinks) && parsed.sectionLinks.length > 0) {
+        const parser = new DOMParser();
+        const collectedSections = [];
+        const seenUrls = new Set();
+        let idxCounter = 0;
+
+        for (const secLink of parsed.sectionLinks.slice(0, 16)) {
+          try {
+            const { html: secHtml, finalUrl: secFinalUrl } = await fetchHtmlWithRetry(secLink.url);
+            const secDoc = parser.parseFromString(secHtml, 'text/html');
+            if (isLoginRedirect(secFinalUrl, secDoc)) continue;
+            const secParsed = globalThis.EldiruUtils.extractCourseMaterialsFromDocument(
+              secDoc,
+              secFinalUrl || secLink.url
+            );
+            for (const s of secParsed.sections || []) {
+              const uniqueItems = [];
+              for (const it of s.items || []) {
+                if (seenUrls.has(it.url)) continue;
+                seenUrls.add(it.url);
+                idxCounter += 1;
+                uniqueItems.push({ ...it, id: `mat_${idxCounter}` });
+              }
+              if (uniqueItems.length > 0) {
+                collectedSections.push({
+                  id: s.id || `sec_${collectedSections.length + 1}`,
+                  name: s.name || secLink.name,
+                  items: uniqueItems
+                });
+              }
+            }
+          } catch (_) {
+            // skip individual inaccessible section
+          }
+        }
+
+        if (collectedSections.length > 0) {
+          parsed = {
+            ...parsed,
+            sections: collectedSections,
+            totalItems: idxCounter
+          };
+        }
+      }
     }
 
-    if (currentClean) {
-      const parsed = globalThis.EldiruUtils.extractCourseMaterialsFromDocument(document, courseUrl);
-      return {
-        courseId: parsed.courseId || detected.courseId,
-        courseName: parsed.courseName || detected.courseName,
-        courseUrl: parsed.courseUrl || courseUrl,
-        sections: parsed.sections,
-        totalItems: parsed.totalItems
-      };
-    }
-
-    const { html, finalUrl } = await fetchHtmlWithRetry(courseUrl);
-    const parser = new DOMParser();
-    const parsedDoc = parser.parseFromString(html, 'text/html');
-    if (isLoginRedirect(finalUrl, parsedDoc)) {
-      throw new Error('Sesi Eldiru habis atau diarahkan ke halaman login. Silakan login ulang.');
-    }
-
-    const parsed = globalThis.EldiruUtils.extractCourseMaterialsFromDocument(parsedDoc, finalUrl || courseUrl);
+    const merged = mergeNavMaterialsIntoCourse(parsed, navFallbackItems);
     return {
-      courseId: parsed.courseId || detected.courseId,
-      courseName: parsed.courseName || detected.courseName,
-      courseUrl: parsed.courseUrl || finalUrl || courseUrl,
-      sections: parsed.sections,
-      totalItems: parsed.totalItems
+      courseId: merged.courseId || detected.courseId,
+      courseName: merged.courseName || detected.courseName || 'Course Eldiru',
+      courseUrl: merged.courseUrl || courseUrl,
+      sections: merged.sections,
+      totalItems: merged.totalItems
     };
   }
 
@@ -554,7 +650,7 @@
     return [downloaded];
   }
 
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  const onRuntimeMessage = (message, _sender, sendResponse) => {
     if (!message || !message.type) return false;
 
     if (message.type === 'ELDIRU_DETECT') {
@@ -646,5 +742,8 @@
     }
 
     return false;
-  });
+  };
+
+  globalThis.__ELDIRU_CONTENT_LISTENER__ = onRuntimeMessage;
+  chrome.runtime.onMessage.addListener(onRuntimeMessage);
 })();
