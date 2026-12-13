@@ -194,9 +194,13 @@ input[type="checkbox"]:not(:disabled) {
   box-shadow: 0 3px 10px rgba(12, 32, 54, 0.18);
 }
 
-/* Borderless quiz info floating cleanly on the atmospheric cobalt fade (no status bar box) */
+/* Frosted glass quiz status bar matching Opsi D on KasKu atmospheric header */
 .quiz-hero-info {
-  padding: 2px 2px 0;
+  padding: 10px 13px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
 }
 
 .hero-status-line {

@@ -35,6 +35,7 @@
     tabCaptureBtn: document.getElementById('tabCaptureBtn'),
     tabInputBtn: document.getElementById('tabInputBtn'),
     tabAiBtn: document.getElementById('tabAiBtn'),
+    statusBar: document.getElementById('statusBar'),
     capturePanel: document.getElementById('capturePanel'),
     inputPanel: document.getElementById('inputPanel'),
     aiPanel: document.getElementById('aiPanel'),
@@ -150,6 +151,8 @@
       item.btn.tabIndex = active ? 0 : -1;
       item.panel.classList.toggle('hidden', !active);
     }
+
+    els.statusBar.classList.toggle('hidden', target === 'ai');
 
     if (moveFocus) {
       getTabButton(target).focus();
