@@ -456,7 +456,7 @@ export function createBridgeServer() {
             if (evType === 'init') {
               currentStage = 'thinking';
               const shortId = conversationId ? conversationId.slice(0, 8) : '';
-              currentStatus = `Sesi AGY terhubung${shortId ? ` (${shortId})` : ''} — model menganalisis soal...`;
+              currentStatus = 'Sesi AGY terhubung — model sedang menganalisis soal...';
               emit({
                 type: 'progress',
                 stage: 'thinking',

@@ -512,12 +512,36 @@ input[type="checkbox"]:not(:disabled) {
   box-shadow:
     0 2px 6px rgba(20, 51, 82, 0.08),
     0 10px 24px -4px rgba(42, 91, 196, 0.16);
+  padding: 12px 14px;
+}
+
+.ai-progress-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ai-progress-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ai-progress-status {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+  margin-bottom: 8px;
 }
 
 .progress-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   font-size: 12px;
   font-weight: 700;
@@ -525,19 +549,9 @@ input[type="checkbox"]:not(:disabled) {
   margin-bottom: 7px;
 }
 
-.progress-title-wrap {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  min-width: 0;
-  flex: 1;
-  line-height: 1.35;
-}
-
 .ai-live-dot {
   width: 8px;
   height: 8px;
-  margin-top: 4px;
   border-radius: 50%;
   flex-shrink: 0;
   background: var(--ok-ink);
@@ -557,18 +571,11 @@ input[type="checkbox"]:not(:disabled) {
   }
 }
 
-.progress-badges {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-}
-
 .ai-timer-pill {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  padding: 2px 7px;
+  padding: 2.5px 9px;
   border-radius: var(--radius-pill);
   background: var(--ok-bg);
   color: var(--ok-ink);
@@ -577,19 +584,33 @@ input[type="checkbox"]:not(:disabled) {
 }
 
 .ai-progress-log {
-  margin-top: 7px;
-  padding: 6px 8px;
+  margin-top: 8px;
+  padding: 7px 9px;
   border-radius: 10px;
   border: 1px solid rgba(20, 51, 82, 0.08);
   background: var(--surface-soft-blue);
   font-family: ui-monospace, Consolas, monospace;
   font-size: 10.5px;
-  line-height: 1.45;
+  line-height: 1.48;
   color: var(--ink-muted);
-  max-height: 62px;
+  max-height: 64px;
   overflow-y: auto;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.ai-progress-sub {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-abort-compact {
+  min-height: 29px;
+  padding: 3px 11px;
+  border-radius: 9px;
+  flex-shrink: 0;
 }
 
 .progress-count {
@@ -613,16 +634,20 @@ input[type="checkbox"]:not(:disabled) {
 }
 
 .progress-fill-indeterminate {
-  width: 45%;
-  animation: qweazIndeterminate 1.4s ease-in-out infinite;
+  width: 46%;
+  border-radius: var(--radius-pill);
+  animation: qweazIndeterminate 1.5s ease-in-out infinite;
 }
 
 @keyframes qweazIndeterminate {
   0% {
-    transform: translateX(-100%);
+    transform: translateX(-25%);
+  }
+  50% {
+    transform: translateX(135%);
   }
   100% {
-    transform: translateX(260%);
+    transform: translateX(-25%);
   }
 }
 
