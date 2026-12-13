@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  const BRIDGE_VERSION = 2;
+  const BRIDGE_VERSION = 3;
   if (globalThis.__QWEAZ_GEMINI_WEB_BRIDGE_VERSION__ === BRIDGE_VERSION) {
     return;
   }
@@ -214,6 +214,22 @@
     return null;
   }
 
+  function isTrulyActiveIndicator(el) {
+    if (!el || el.hidden) return false;
+    if (el.getAttribute?.('aria-hidden') === 'true') return false;
+    if (el.closest?.('[aria-hidden="true"], [hidden]')) return false;
+    if (typeof window.getComputedStyle === 'function') {
+      const style = window.getComputedStyle(el);
+      if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+        return false;
+      }
+    }
+    if (el.offsetParent !== null) return true;
+    const rect = el.getBoundingClientRect?.();
+    if (rect && rect.width > 0 && rect.height > 0) return true;
+    return false;
+  }
+
   function isGeneratingOrThinking() {
     if (getStopButton()) return true;
     const selectors = [
@@ -229,8 +245,10 @@
     ];
     for (const sel of selectors) {
       try {
-        const el = document.querySelector(sel);
-        if (el && isVisible(el)) return true;
+        const els = document.querySelectorAll(sel);
+        for (const el of els) {
+          if (isTrulyActiveIndicator(el)) return true;
+        }
       } catch (_) {
         // Ignore
       }
@@ -764,15 +782,25 @@
         }
 
         const timeSinceChange = now - lastChangeTime;
+        const hasStopBtn = Boolean(getStopButton());
         const hasActionBar = Boolean(
-          targetEl.querySelector('.response-actions, button[aria-label*="Copy"], button[aria-label*="Salin"]')
+          targetEl.querySelector(
+            '.response-actions, message-actions, button[aria-label*="Copy" i], button[aria-label*="Salin" i], button[aria-label*="Good response" i], button[aria-label*="Respons bagus" i]'
+          )
         );
+        const looksCompleteJson = /"answers"\s*:\s*\{[\s\S]*\}\s*\}\s*`{0,3}\s*$/.test(currentText.trim());
 
-        if (!generating) {
-          if (hasStartedText && ((hasActionBar && timeSinceChange > 1200) || timeSinceChange > 3200)) {
+        if (!hasStopBtn) {
+          if (hasStartedText && hasActionBar && timeSinceChange > 1100) {
             break;
           }
-          if (!hasStartedText && now - totalStart > 25000 && getSendButton()) {
+          if (hasStartedText && looksCompleteJson && timeSinceChange > 1800) {
+            break;
+          }
+          if (!generating && hasStartedText && timeSinceChange > 3000) {
+            break;
+          }
+          if (!generating && !hasStartedText && now - totalStart > 25000 && getSendButton()) {
             break;
           }
         }
