@@ -56,14 +56,96 @@ let activeAi = {
   error: '',
   answerCount: 0,
   durationSeconds: 0,
+  elapsedSeconds: 0,
+  pid: null,
+  stage: '',
+  conversationId: '',
+  logs: [],
   autoFillTriggered: false,
   startedAt: 0
 };
 let activeAiAbortController = null;
 let pendingGeminiWebJob = null;
+let aiHeartbeatTimer = null;
+let aiBadgeClearTimer = null;
+
+function formatLogStamp(startedAt) {
+  const sec = Math.max(0, Math.floor((Date.now() - (startedAt || Date.now())) / 1000));
+  const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+  const ss = String(sec % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+}
+
+function pushAiLog(message) {
+  const clean = String(message || '').trim();
+  if (!clean) return;
+  const line = `[${formatLogStamp(activeAi.startedAt)}] ${clean}`;
+  const prev = activeAi.logs[activeAi.logs.length - 1] || '';
+  if (prev.endsWith(`] ${clean}`)) return;
+  activeAi.logs = [...activeAi.logs.slice(-5), line];
+}
+
+function setActionBadge(text, color) {
+  if (!chrome?.action?.setBadgeText) return;
+  chrome.action.setBadgeText({ text: String(text || '') }).catch(() => {});
+  if (color && chrome?.action?.setBadgeBackgroundColor) {
+    chrome.action.setBadgeBackgroundColor({ color }).catch(() => {});
+  }
+  if (chrome?.action?.setBadgeTextColor) {
+    chrome.action.setBadgeTextColor({ color: '#FFFFFF' }).catch(() => {});
+  }
+}
+
+function stopAiHeartbeat() {
+  if (aiHeartbeatTimer) {
+    clearInterval(aiHeartbeatTimer);
+    aiHeartbeatTimer = null;
+  }
+}
+
+function flashFinalActionBadge(text, color) {
+  stopAiHeartbeat();
+  if (aiBadgeClearTimer) {
+    clearTimeout(aiBadgeClearTimer);
+    aiBadgeClearTimer = null;
+  }
+  if (!text) {
+    setActionBadge('', null);
+    return;
+  }
+  setActionBadge(text, color);
+  aiBadgeClearTimer = setTimeout(() => {
+    if (activeAi.status !== 'running') {
+      setActionBadge('', null);
+    }
+    aiBadgeClearTimer = null;
+  }, 5500);
+}
+
+function startAiHeartbeat(solveId) {
+  stopAiHeartbeat();
+  if (aiBadgeClearTimer) {
+    clearTimeout(aiBadgeClearTimer);
+    aiBadgeClearTimer = null;
+  }
+  setActionBadge('0s', '#2A5BC4');
+  aiHeartbeatTimer = setInterval(() => {
+    if (activeAi.status !== 'running' || activeAi.solveId !== solveId) {
+      stopAiHeartbeat();
+      return;
+    }
+    const sec = Math.max(0, Math.floor((Date.now() - (activeAi.startedAt || Date.now())) / 1000));
+    activeAi.elapsedSeconds = sec;
+    setActionBadge(sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m`, '#2A5BC4');
+    broadcastAiUpdate();
+  }, 1000);
+}
 
 function publicAiState() {
-  return { ...activeAi };
+  return {
+    ...activeAi,
+    logs: Array.isArray(activeAi.logs) ? [...activeAi.logs] : []
+  };
 }
 
 function broadcastAiUpdate(extra = {}) {
@@ -416,16 +498,21 @@ async function solveWithAgyCli(prompt, config, attachments, signal) {
   if (!health.ok) {
     try {
       activeAi.statusText = 'Menyalakan Bridge AGY CLI otomatis...';
+      pushAiLog('Menyalakan Bridge AGY CLI lewat Native Messaging...');
       broadcastAiUpdate();
       await sendAgyNativeCommand({
         action: 'start',
         port: extractPortFromBridgeUrl(config.agyBridgeUrl)
       });
       activeAi.statusText = `Menjalankan AGY CLI (${config.agyModel})...`;
+      pushAiLog('Bridge AGY CLI aktif di 127.0.0.1.');
       broadcastAiUpdate();
     } catch (_) {
       // Proceed to fetch so user gets the clearest actionable error below
     }
+  } else {
+    pushAiLog(`Terhubung ke Bridge AGY CLI (${health.data?.version || '1.0'}).`);
+    broadcastAiUpdate();
   }
 
   let res;
@@ -437,7 +524,8 @@ async function solveWithAgyCli(prompt, config, attachments, signal) {
         prompt,
         model: config.agyModel,
         timeoutSec: config.agyTimeoutSec,
-        attachments: Array.isArray(attachments) ? attachments : []
+        attachments: Array.isArray(attachments) ? attachments : [],
+        stream: true
       }),
       signal
     });
@@ -450,6 +538,82 @@ async function solveWithAgyCli(prompt, config, attachments, signal) {
     );
   }
 
+  const contentType = String(res.headers.get('content-type') || '').toLowerCase();
+
+  // Live NDJSON streaming path (agy-bridge v1.1.0+)
+  if (res.ok && contentType.includes('application/x-ndjson') && res.body?.getReader) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buf = '';
+    let donePayload = null;
+    let streamError = '';
+
+    const processLine = (line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      let ev = null;
+      try {
+        ev = JSON.parse(trimmed);
+      } catch (_) {
+        return;
+      }
+      if (!ev || typeof ev !== 'object') return;
+
+      if (ev.pid) activeAi.pid = ev.pid;
+      if (ev.stage) activeAi.stage = ev.stage;
+      if (ev.conversationId) activeAi.conversationId = ev.conversationId;
+      if (typeof ev.elapsedSeconds === 'number') {
+        activeAi.elapsedSeconds = Math.floor(ev.elapsedSeconds);
+      }
+
+      if (ev.type === 'progress' || ev.type === 'heartbeat') {
+        if (ev.statusText) activeAi.statusText = ev.statusText;
+        if (ev.log) pushAiLog(ev.log);
+        broadcastAiUpdate();
+      } else if (ev.type === 'done') {
+        donePayload = ev;
+      } else if (ev.type === 'error') {
+        streamError = ev.error || 'AGY CLI gagal memproses soal.';
+      }
+    };
+
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let nl = buf.indexOf('\n');
+        while (nl !== -1) {
+          processLine(buf.slice(0, nl));
+          buf = buf.slice(nl + 1);
+          nl = buf.indexOf('\n');
+        }
+      }
+      if (buf.trim()) processLine(buf);
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw new Error('Proses AGY CLI dibatalkan.');
+      }
+      throw err;
+    }
+
+    if (streamError) {
+      throw new Error(streamError);
+    }
+    if (!donePayload?.ok) {
+      throw new Error(donePayload?.error || 'Stream AGY CLI terputus sebelum jawaban selesai.');
+    }
+
+    pushAiLog(`Jawaban diterima (${String(donePayload.text || '').length} karakter).`);
+    broadcastAiUpdate();
+    return {
+      text: String(donePayload.text || '').trim(),
+      model: donePayload.model || config.agyModel,
+      durationSeconds: Number(donePayload.durationSeconds) || 0
+    };
+  }
+
+  // Fallback for older single-JSON bridge instances
   let payload = null;
   try {
     payload = await res.json();
@@ -605,11 +769,18 @@ async function handleStartAiSolve(payload = {}) {
     error: '',
     answerCount: 0,
     durationSeconds: 0,
+    elapsedSeconds: 0,
+    pid: null,
+    stage: 'start',
+    conversationId: '',
+    logs: [],
     autoFillTriggered: false,
     startedAt: Date.now()
   };
 
+  pushAiLog(`Memulai ${providerLabel} (${latestScan.questions.length} soal${ctxTag}).`);
   activeAiAbortController = new AbortController();
+  startAiHeartbeat(solveId);
   broadcastAiUpdate();
 
   (async () => {
@@ -699,12 +870,15 @@ async function handleStartAiSolve(payload = {}) {
       activeAi.status = 'done';
       activeAi.answerCount = parsed.ok ? parsed.count : 0;
       activeAi.durationSeconds = elapsedSec;
+      activeAi.elapsedSeconds = Math.round(elapsedSec);
       activeAi.autoFillTriggered = autoFillTriggered;
       activeAi.statusText = parsed.ok
         ? autoFillTriggered
           ? `${providerLabel} selesai (${parsed.count} jawaban, ${elapsedSec}d). Mengisi otomatis ke Eldiru...`
           : `${providerLabel} selesai! ${parsed.count} jawaban (${elapsedSec}d) siap diisi di tab Input.`
         : `${providerLabel} selesai (${elapsedSec}d), tetapi format JSON belum terdeteksi. Periksa di tab Input.`;
+      pushAiLog(parsed.ok ? `Selesai: ${parsed.count} jawaban ter-parse.` : 'Selesai (periksa format JSON).');
+      flashFinalActionBadge(parsed.ok ? 'OK' : '!', parsed.ok ? '#00A846' : '#B45309');
       broadcastAiUpdate({ rawText: cleanJsonText });
     } catch (err) {
       if (activeAi.solveId !== solveId || activeAi.status === 'aborted') {
@@ -713,9 +887,12 @@ async function handleStartAiSolve(payload = {}) {
       activeAi.status = 'error';
       activeAi.error = err?.message || `Gagal memproses soal dengan ${providerLabel}.`;
       activeAi.statusText = activeAi.error;
+      pushAiLog(`Error: ${activeAi.error}`);
+      flashFinalActionBadge('ERR', '#C6381E');
       broadcastAiUpdate();
     } finally {
       if (activeAi.solveId === solveId) {
+        stopAiHeartbeat();
         activeAiAbortController = null;
       }
     }
@@ -732,6 +909,8 @@ async function handleAbortAiSolve() {
   activeAi.status = 'aborted';
   activeAi.statusText = 'Proses AI dibatalkan oleh pengguna.';
   activeAi.error = '';
+  pushAiLog('Dibatalkan oleh pengguna.');
+  flashFinalActionBadge('', null);
 
   if (activeAiAbortController) {
     try {
@@ -1565,6 +1744,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'QWEAZ_GEMINI_WEB_PROGRESS') {
     if (activeAi.status === 'running' && activeAi.solveId === message.solveId) {
       activeAi.statusText = message.statusText || activeAi.statusText;
+      if (message.statusText) pushAiLog(message.statusText);
       broadcastAiUpdate();
     }
     sendResponse({ ok: true });

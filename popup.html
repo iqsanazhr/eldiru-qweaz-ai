@@ -76,12 +76,19 @@
 
       <div id="aiProgressCard" class="progress-card progress-card-ai hidden" role="status" aria-live="polite">
         <div class="progress-header">
-          <span id="aiProgressText">Menghubungi AI...</span>
-          <span id="aiProviderBadge" class="chip-blue">AI</span>
+          <div class="progress-title-wrap">
+            <span class="ai-live-dot" aria-hidden="true"></span>
+            <span id="aiProgressText">Menghubungi AI...</span>
+          </div>
+          <div class="progress-badges">
+            <span id="aiProgressTimer" class="ai-timer-pill">0d</span>
+            <span id="aiProviderBadge" class="chip-blue">AI</span>
+          </div>
         </div>
         <div class="progress-track">
           <div id="aiProgressBar" class="progress-fill progress-fill-indeterminate"></div>
         </div>
+        <div id="aiProgressLog" class="ai-progress-log hidden"></div>
         <div class="progress-actions">
           <span id="aiProgressSub" class="collected-info">Memproses soal...</span>
           <button type="button" id="btnAbortAi" class="btn-outline-sm">Batalkan</button>

@@ -51,8 +51,10 @@
     quizModeChip: document.getElementById('quizModeChip'),
     aiProgressCard: document.getElementById('aiProgressCard'),
     aiProgressText: document.getElementById('aiProgressText'),
+    aiProgressTimer: document.getElementById('aiProgressTimer'),
     aiProviderBadge: document.getElementById('aiProviderBadge'),
     aiProgressBar: document.getElementById('aiProgressBar'),
+    aiProgressLog: document.getElementById('aiProgressLog'),
     aiProgressSub: document.getElementById('aiProgressSub'),
     btnAbortAi: document.getElementById('btnAbortAi'),
     aiGlobalFeedback: document.getElementById('aiGlobalFeedback'),
@@ -1046,6 +1048,14 @@
     }
   }
 
+  function formatElapsedTimer(seconds) {
+    const s = Math.max(0, Math.floor(Number(seconds) || 0));
+    if (s < 60) return `${s}d`;
+    const m = Math.floor(s / 60);
+    const rem = String(s % 60).padStart(2, '0');
+    return `${m}m ${rem}d`;
+  }
+
   function renderAiState(ai, rawText) {
     if (!ai) return;
     isAiRunning = ai.status === 'running';
@@ -1055,13 +1065,39 @@
       els.aiProgressCard.classList.remove('hidden');
       els.aiGlobalFeedback.classList.add('hidden');
       els.aiProgressText.textContent = ai.statusText || 'AI sedang mengerjakan soal...';
-      els.aiProviderBadge.textContent = getProviderLabel(ai.provider);
-      els.aiProgressSub.textContent = ai.model ? `Model: ${ai.model}` : 'Menunggu respons...';
+
+      const elapsed =
+        typeof ai.elapsedSeconds === 'number'
+          ? ai.elapsedSeconds
+          : ai.startedAt
+            ? Math.max(0, Math.floor((Date.now() - ai.startedAt) / 1000))
+            : 0;
+      els.aiProgressTimer.textContent = formatElapsedTimer(elapsed);
+
+      const provLabel = getProviderLabel(ai.provider);
+      els.aiProviderBadge.textContent =
+        ai.provider === 'agy_cli' && ai.pid ? `${provLabel} • PID ${ai.pid}` : provLabel;
+
+      const subParts = [];
+      if (ai.model) subParts.push(`Model: ${ai.model}`);
+      if (ai.conversationId) subParts.push(`Sesi #${String(ai.conversationId).slice(0, 8)}`);
+      els.aiProgressSub.textContent = subParts.join(' • ') || 'Menunggu respons...';
+
+      const logs = Array.isArray(ai.logs) ? ai.logs.filter(Boolean) : [];
+      if (logs.length > 0) {
+        els.aiProgressLog.classList.remove('hidden');
+        els.aiProgressLog.textContent = logs.join('\n');
+        els.aiProgressLog.scrollTop = els.aiProgressLog.scrollHeight;
+      } else {
+        els.aiProgressLog.classList.add('hidden');
+      }
+
       els.aiProgressBar.style.width = '45%';
       return;
     }
 
     els.aiProgressCard.classList.add('hidden');
+    els.aiProgressLog.classList.add('hidden');
 
     if (ai.status === 'error') {
       els.aiGlobalFeedback.textContent = ai.error || 'Gagal memproses soal dengan AI.';

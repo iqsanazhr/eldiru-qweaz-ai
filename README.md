@@ -94,7 +94,7 @@ Seluruh tangkapan layar di bawah ini diambil langsung dari build terbaru **Eldir
 - **3 Provider AI Terintegrasi (Tanpa Pihak Ketiga)**:
   - **Gemini Web** (*seperti Coucou Bridge*): memanfaatkan sesi login `gemini.google.com` langsung di browser tanpa API key dan tanpa server lokal, lengkap dengan **3 pilihan posisi tab** (**Tab Sama** di latar jendela yang sama dengan Eldiru, **Tab Fokus**, atau **Popup Mini** minimized), auto-close, dan opsi obrolan baru.
   - **Gemini API Key**: panggilan REST langsung ke Google Gemini (`generateContent`) dengan `responseMimeType: "application/json"` serta dukungan multimodal untuk gambar soal dan lampiran PDF.
-  - **AGY CLI + Native Messaging Bridge**: menghubungkan `agy.exe` lewat server loopback lokal (`127.0.0.1:48321`) lengkap dengan tombol **Aktifkan Bridge** / **Matikan Bridge** 1-klik langsung dari popup.
+  - **AGY CLI + Native Messaging Bridge (Live Stream & Status Bar)**: menghubungkan `agy.exe` lewat server loopback lokal (`127.0.0.1:48321`, `--output-format stream-json`) lengkap dengan tombol **Aktifkan Bridge** / **Matikan Bridge** 1-klik, **status bar live di popup** (titik hijau berkedip, **timer detik berjalan**, **PID proses & ID sesi**, log aktivitas real-time), serta **badge timer di ikon toolbar browser** agar progres tetap terpantau walau popup ditutup.
 - **+ Konteks Materi Course (Upload Lokal & Ambil Langsung dari Eldiru)**:
   - **Ambil Langsung dari Eldiru (1-Klik Read-Only):** otomatis mendeteksi course dari halaman quiz Eldiru yang sedang dibuka (lewat breadcrumb atau `body.course-<ID>`), memindai daftar materi per pertemuan (`mod/resource`, `mod/folder`, `mod/page`, dan tautan `pluginfile.php`) memakai sesi login browser aktif (*tanpa password / tanpa server tambahan*), lalu menampilkan checklist + kotak pencarian agar Anda tinggal mencentang materi yang ingin dipasang ke konteks.
   - **Eldiru Safety Guards:** 100% *read-only GET* — secara ketat memblokir/melewati seluruh aktivitas pemilihan kelompok (`choicegroup`, `groupselect`, `mod/choice`) dan penugasan (`mod/assign`).
@@ -134,7 +134,7 @@ Seluruh ekstensi dibangun dengan **Vanilla JS (ES Modules + Manifest V3)** dan *
 | :--- | :--- | :--- | :--- |
 | **Gemini Web** | Content script on-demand (`gemini-web-bridge.js`) ke `gemini.google.com` | Tanpa API key &amp; tanpa server lokal; 3 mode tab (**Tab Sama**, **Tab Fokus**, **Popup Mini**) | Lampiran file asli (*native chip*) untuk `.pdf`, `.pptx`, `.ppt`, `.docx`, gambar + catatan |
 | **Gemini API** | REST langsung ke `generativelanguage.googleapis.com` (`x-goog-api-key`) | Paling cepat &amp; deterministik dengan `responseMimeType: "application/json"` | Multimodal `inlineData` (PDF &amp; gambar) + ekstraksi teks otomatis untuk PPTX/PPT/DOCX |
-| **AGY CLI** | Loopback HTTP Bridge (`127.0.0.1:48321`) + Native Messaging (`com.qweaz.agybridge`) | Akses seluruh model Antigravity CLI lokal &amp; tombol **Aktifkan/Matikan Bridge** 1-klik | Ekstraksi teks materi penuh (PDF/PPTX/DOCX/TXT) + catatan dosen via `stdin` |
+| **AGY CLI** | Loopback HTTP Bridge (`127.0.0.1:48321`, NDJSON stream-json) + Native Messaging (`com.qweaz.agybridge`) | Akses seluruh model Antigravity CLI lokal, tombol Bridge 1-klik, **live status bar (PID, sesi, timer, log)** &amp; badge toolbar | Ekstraksi teks materi penuh + staging file referensi otomatis via `--add-dir` |
 
 ---
 

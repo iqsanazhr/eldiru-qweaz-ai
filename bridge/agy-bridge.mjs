@@ -222,7 +222,8 @@ export function createBridgeServer() {
         sendJson(req, res, 200, {
           ok: true,
           service: 'qweaz-agy-bridge',
-          version: '1.0.0',
+          version: '1.1.0',
+          streaming: true,
           agyBin: AGY_BIN,
           nodeVersion: process.version
         });
@@ -269,10 +270,11 @@ export function createBridgeServer() {
 
         const model = String(body?.model || '').trim();
         const timeoutSec = Math.min(600, Math.max(30, Number(body?.timeoutSec) || 180));
+        const wantStream = Boolean(body?.stream);
         const args = [
           '--disable-slash-commands',
           '--output-format',
-          'json',
+          wantStream ? 'stream-json' : 'json',
           '--print-timeout',
           `${timeoutSec}s`
         ];
@@ -295,20 +297,309 @@ export function createBridgeServer() {
         }
 
         const startedAt = Date.now();
-        const runRes = await spawnAgy(args, {
-          stdinText: prompt,
-          timeoutMs: (timeoutSec + 20) * 1000,
-          signal: controller.signal
+        console.log(
+          `[Qweaz AGY Bridge] /solve mulai (model=${model || 'default'}, stream=${wantStream}, attachments=${stagedPaths.length})`
+        );
+
+        if (!wantStream) {
+          const runRes = await spawnAgy(args, {
+            stdinText: prompt,
+            timeoutMs: (timeoutSec + 20) * 1000,
+            signal: controller.signal
+          });
+
+          const parsed = AiClient.parseAgyJsonOutput(runRes.stdout);
+          console.log(
+            `[Qweaz AGY Bridge] /solve selesai (${parsed.durationSeconds || ((Date.now() - startedAt) / 1000).toFixed(1)}d)`
+          );
+          sendJson(req, res, 200, {
+            ok: true,
+            text: parsed.text,
+            model: model || 'default',
+            conversationId: parsed.conversationId,
+            durationSeconds: parsed.durationSeconds || Number(((Date.now() - startedAt) / 1000).toFixed(2)),
+            usage: parsed.usage
+          });
+          return;
+        }
+
+        // Live NDJSON streaming response so the extension shows PID, session, stage, and elapsed timer
+        res.writeHead(200, {
+          'Content-Type': 'application/x-ndjson; charset=utf-8',
+          'Transfer-Encoding': 'chunked',
+          Connection: 'keep-alive',
+          ...getCorsHeaders(req)
         });
 
-        const parsed = AiClient.parseAgyJsonOutput(runRes.stdout);
-        sendJson(req, res, 200, {
-          ok: true,
-          text: parsed.text,
-          model: model || 'default',
-          conversationId: parsed.conversationId,
-          durationSeconds: parsed.durationSeconds || Number(((Date.now() - startedAt) / 1000).toFixed(2)),
-          usage: parsed.usage
+        const emit = (payload) => {
+          if (!res.writableEnded) {
+            try {
+              res.write(`${JSON.stringify(payload)}\n`);
+            } catch (_) {
+              // ignore broken pipe
+            }
+          }
+        };
+
+        const elapsed = () => Number(((Date.now() - startedAt) / 1000).toFixed(1));
+        emit({
+          type: 'progress',
+          stage: 'prepare',
+          elapsedSeconds: elapsed(),
+          statusText:
+            stagedPaths.length > 0
+              ? `Menyiapkan ${stagedPaths.length} file materi untuk AGY CLI...`
+              : `Menjalankan AGY CLI (${model || 'default'})...`,
+          log:
+            stagedPaths.length > 0
+              ? `Bridge siap (${stagedPaths.length} file materi terlampir)`
+              : `Bridge memulai proses AGY CLI (${model || 'default'})`
+        });
+
+        await new Promise((resolveStream) => {
+          let settled = false;
+          let rawStdout = '';
+          let rawStderr = '';
+          let lineBuf = '';
+          let finalResult = null;
+          let streamedText = '';
+          let conversationId = '';
+          let currentStage = 'spawned';
+          let currentStatus = `AGY CLI berjalan (${model || 'default'})...`;
+
+          const child = spawn(AGY_BIN, args, {
+            stdio: ['pipe', 'pipe', 'pipe'],
+            windowsHide: true
+          });
+
+          const pid = child.pid || null;
+          currentStatus = pid
+            ? `AGY CLI aktif (PID ${pid}) — menghubungkan sesi...`
+            : 'AGY CLI aktif — menghubungkan sesi...';
+          emit({
+            type: 'progress',
+            stage: 'spawned',
+            pid,
+            elapsedSeconds: elapsed(),
+            statusText: currentStatus,
+            log: pid ? `Proses agy.exe berjalan (PID ${pid})` : 'Proses agy.exe dimulai'
+          });
+
+          const killChild = () => {
+            try {
+              child.kill('SIGTERM');
+            } catch (_) {
+              // ignore
+            }
+          };
+
+          const heartbeat = setInterval(() => {
+            emit({
+              type: 'heartbeat',
+              stage: currentStage,
+              pid,
+              conversationId,
+              elapsedSeconds: elapsed(),
+              statusText: currentStatus
+            });
+          }, 1000);
+
+          const finishStream = (errObj = null, doneObj = null) => {
+            if (settled) return;
+            settled = true;
+            clearInterval(heartbeat);
+            clearTimeout(hardTimer);
+            controller.signal.removeEventListener('abort', onAbort);
+            if (doneObj) {
+              emit({ type: 'done', ...doneObj });
+            } else if (errObj) {
+              emit({ type: 'error', ok: false, error: errObj.message || 'Gagal menjalankan AGY CLI.' });
+            }
+            if (!res.writableEnded) {
+              res.end();
+            }
+            resolveStream();
+          };
+
+          const onAbort = () => {
+            killChild();
+            finishStream(new Error('Proses AGY CLI dibatalkan.'));
+          };
+
+          if (controller.signal.aborted) {
+            onAbort();
+            return;
+          }
+          controller.signal.addEventListener('abort', onAbort, { once: true });
+
+          const hardTimer = setTimeout(() => {
+            killChild();
+            finishStream(new Error(`AGY CLI melewati batas waktu (${timeoutSec} detik).`));
+          }, (timeoutSec + 20) * 1000);
+
+          const handleNdjsonLine = (line) => {
+            const trimmed = line.trim();
+            if (!trimmed) return;
+            let ev = null;
+            try {
+              ev = JSON.parse(trimmed);
+            } catch (_) {
+              return;
+            }
+            if (!ev || typeof ev !== 'object') return;
+
+            const evType = String(ev.event || ev.type || '').toLowerCase();
+            if (ev.conversation_id && !conversationId) {
+              conversationId = String(ev.conversation_id);
+            }
+
+            if (evType === 'init') {
+              currentStage = 'thinking';
+              const shortId = conversationId ? conversationId.slice(0, 8) : '';
+              currentStatus = `Sesi AGY terhubung${shortId ? ` (${shortId})` : ''} — model menganalisis soal...`;
+              emit({
+                type: 'progress',
+                stage: 'thinking',
+                pid,
+                conversationId,
+                elapsedSeconds: elapsed(),
+                statusText: currentStatus,
+                log: `Sesi aktif${shortId ? ` #${shortId}` : ''} (${model || 'default'})`
+              });
+              return;
+            }
+
+            if (evType === 'result' && ev.result) {
+              finalResult = ev.result;
+              if (ev.result.conversation_id) {
+                conversationId = String(ev.result.conversation_id);
+              }
+              return;
+            }
+
+            // Detect tool activity (reading staged course materials) or streamed assistant text
+            const toolName =
+              ev.tool_name ||
+              ev.tool?.name ||
+              ev.tool_call?.name ||
+              ev.message?.tool_name ||
+              '';
+            if (toolName) {
+              currentStage = 'tool';
+              const friendly = /read|view/i.test(String(toolName))
+                ? 'AGY CLI membaca file materi referensi...'
+                : `AGY CLI menjalankan tool ${toolName}...`;
+              currentStatus = friendly;
+              emit({
+                type: 'progress',
+                stage: 'tool',
+                pid,
+                conversationId,
+                elapsedSeconds: elapsed(),
+                statusText: friendly,
+                log: friendly
+              });
+              return;
+            }
+
+            const deltaText =
+              (typeof ev.delta === 'string' ? ev.delta : ev.delta?.text) ||
+              (typeof ev.text === 'string' ? ev.text : '') ||
+              (typeof ev.content === 'string' ? ev.content : '') ||
+              (typeof ev.message?.content === 'string' ? ev.message.content : '');
+            if (deltaText) {
+              streamedText += deltaText;
+              currentStage = 'writing';
+              currentStatus = `AGY CLI menulis jawaban JSON (${streamedText.length} kar)...`;
+              emit({
+                type: 'progress',
+                stage: 'writing',
+                pid,
+                conversationId,
+                elapsedSeconds: elapsed(),
+                statusText: currentStatus
+              });
+            }
+          };
+
+          child.stdout.on('data', (chunk) => {
+            const str = chunk.toString('utf8');
+            rawStdout += str;
+            lineBuf += str;
+            let nl = lineBuf.indexOf('\n');
+            while (nl !== -1) {
+              handleNdjsonLine(lineBuf.slice(0, nl));
+              lineBuf = lineBuf.slice(nl + 1);
+              nl = lineBuf.indexOf('\n');
+            }
+          });
+
+          child.stderr.on('data', (chunk) => {
+            const str = chunk.toString('utf8');
+            rawStderr += str;
+            const firstLine = str.trim().split('\n')[0]?.slice(0, 140);
+            if (firstLine && !firstLine.startsWith('AGY_ERROR:')) {
+              console.log(`[Qweaz AGY Bridge stderr] ${firstLine}`);
+            }
+          });
+
+          child.on('error', (err) => {
+            if (err.code === 'ENOENT') {
+              finishStream(
+                new Error(`Perintah "${AGY_BIN}" tidak ditemukan di PATH. Pastikan Antigravity CLI sudah terpasang.`)
+              );
+              return;
+            }
+            finishStream(err);
+          });
+
+          child.on('close', (code) => {
+            if (lineBuf.trim()) {
+              handleNdjsonLine(lineBuf);
+            }
+            const durationSeconds =
+              Number(finalResult?.duration_seconds) || elapsed();
+
+            if (finalResult && String(finalResult.status || '').toUpperCase() === 'ERROR') {
+              const errMsg = finalResult.error || rawStderr.trim() || `AGY CLI gagal (kode ${code}).`;
+              finishStream(new Error(errMsg));
+              return;
+            }
+
+            if (code !== 0 && !finalResult?.response && !streamedText.trim()) {
+              const detail = (rawStderr || rawStdout || '').trim().slice(0, 500);
+              finishStream(new Error(`AGY CLI keluar dengan kode ${code}${detail ? `: ${detail}` : ''}`));
+              return;
+            }
+
+            let text = String(finalResult?.response || streamedText || '').trim();
+            if (!text && rawStdout.trim()) {
+              try {
+                text = AiClient.parseAgyJsonOutput(rawStdout).text;
+              } catch (_) {
+                text = '';
+              }
+            }
+
+            if (!text) {
+              finishStream(new Error('AGY CLI selesai tetapi tidak mengembalikan teks jawaban.'));
+              return;
+            }
+
+            console.log(`[Qweaz AGY Bridge] /solve stream selesai (${durationSeconds}d, ${text.length} kar)`);
+            finishStream(null, {
+              ok: true,
+              text,
+              model: model || 'default',
+              conversationId: conversationId || finalResult?.conversation_id || '',
+              pid,
+              durationSeconds,
+              usage: finalResult?.usage || null
+            });
+          });
+
+          child.stdin.write(prompt, 'utf8');
+          child.stdin.end();
         });
       } catch (err) {
         if (!res.writableEnded) {
