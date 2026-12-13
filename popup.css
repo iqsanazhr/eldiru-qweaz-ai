@@ -945,7 +945,8 @@ input[type="checkbox"]:not(:disabled) {
 
 .field-group input[type="text"],
 .field-group input[type="password"],
-.field-group input[type="url"] {
+.field-group input[type="url"],
+.field-group select {
   width: 100%;
   min-height: 35px;
   padding: 6px 10px;
@@ -957,7 +958,12 @@ input[type="checkbox"]:not(:disabled) {
   font-size: 12px;
 }
 
-.field-group input:focus {
+.field-group select {
+  cursor: pointer;
+}
+
+.field-group input:focus,
+.field-group select:focus {
   background: var(--surface);
   border-color: var(--blue-primary);
 }
@@ -968,9 +974,18 @@ input[type="checkbox"]:not(:disabled) {
   gap: 6px;
 }
 
-.input-inline input {
+.input-inline input,
+.input-inline select {
   flex: 1;
   min-width: 0;
+}
+
+.btn-icon-refresh {
+  min-width: 34px;
+  min-height: 35px;
+  padding: 0 8px;
+  font-size: 14px;
+  flex-shrink: 0;
 }
 
 .ai-shared-opts {

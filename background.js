@@ -1696,6 +1696,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'BG_GET_AGY_MODELS') {
+    loadAiConfig()
+      .then(async (cfg) => {
+        const url = globalThis.EldiruAiClient.normalizeBridgeUrl(message.bridgeUrl || cfg.agyBridgeUrl);
+        const query = message.refresh ? '?refresh=1' : '';
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 45000);
+        try {
+          const res = await fetch(`${url}/models${query}`, { signal: controller.signal });
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data?.ok || !Array.isArray(data.models)) {
+            throw new Error(data?.error || `Gagal mengambil model AGY (HTTP ${res.status}).`);
+          }
+          await chrome.storage.local.set({ eldiruAgyAccountModels: data.models }).catch(() => {});
+          return { ok: true, models: data.models };
+        } finally {
+          clearTimeout(timer);
+        }
+      })
+      .then((res) => sendResponse(res))
+      .catch((err) =>
+        sendResponse({
+          ok: false,
+          error: err?.name === 'AbortError' ? 'Waktu tunggu memuat model AGY habis.' : err?.message || 'Gagal memuat model AGY.'
+        })
+      );
+    return true;
+  }
+
   if (message.type === 'BG_START_AGY_BRIDGE') {
     handleStartAgyBridge(message.bridgeUrl)
       .then((res) => sendResponse(res))

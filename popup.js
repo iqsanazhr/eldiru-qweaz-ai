@@ -34,6 +34,8 @@
   let eldiruSourceTabId = null;
   let selectedEldiruMaterialIds = new Set();
   let isEldiruMaterialsBusy = false;
+  let cachedAgyAccountModels = [];
+  let isLoadingAgyModels = false;
 
   const els = {
     tabCaptureBtn: document.getElementById('tabCaptureBtn'),
@@ -119,7 +121,7 @@
     btnToggleAgyBridge: document.getElementById('btnToggleAgyBridge'),
     inputAgyBridgeUrl: document.getElementById('inputAgyBridgeUrl'),
     inputAgyModel: document.getElementById('inputAgyModel'),
-    agyModelOptions: document.getElementById('agyModelOptions'),
+    btnRefreshAgyModels: document.getElementById('btnRefreshAgyModels'),
     optAutoFillAfterSolve: document.getElementById('optAutoFillAfterSolve'),
     contextCard: document.getElementById('contextCard'),
     contextSummaryChip: document.getElementById('contextSummaryChip'),
@@ -200,6 +202,91 @@
     els.btnToggleAgyBridge.disabled = isBridgeBusy;
   }
 
+  function renderAgyModelSelect(models, preferredId = '') {
+    const list = Array.isArray(models) ? models.filter((m) => m && m.id) : [];
+    const targetId = String(preferredId || els.inputAgyModel.value || aiConfig?.agyModel || '').trim();
+    els.inputAgyModel.innerHTML = '';
+
+    if (list.length === 0) {
+      const fallbackOpt = document.createElement('option');
+      fallbackOpt.value = targetId || 'gemini-4-hydrogen-low';
+      fallbackOpt.textContent = targetId
+        ? `${targetId} (aktifkan Bridge untuk sinkron)`
+        : 'Aktifkan Bridge untuk memuat model akun...';
+      els.inputAgyModel.appendChild(fallbackOpt);
+      return;
+    }
+
+    for (const m of list) {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id;
+      els.inputAgyModel.appendChild(opt);
+    }
+
+    const exists = list.some((m) => m.id === targetId);
+    if (exists) {
+      els.inputAgyModel.value = targetId;
+    } else {
+      els.inputAgyModel.value = list[0].id;
+      if (aiConfig && aiConfig.agyModel !== list[0].id) {
+        aiConfig.agyModel = list[0].id;
+        chrome.runtime.sendMessage({ type: 'BG_SAVE_AI_CONFIG', config: aiConfig }).catch(() => {});
+      }
+    }
+  }
+
+  async function syncAgyAccountModels(forceRefresh = false) {
+    if (isLoadingAgyModels) return;
+    isLoadingAgyModels = true;
+    els.btnRefreshAgyModels.disabled = true;
+    els.btnRefreshAgyModels.textContent = '...';
+
+    try {
+      const bridgeUrl = els.inputAgyBridgeUrl.value || aiConfig?.agyBridgeUrl || 'http://127.0.0.1:48321';
+      let res = await chrome.runtime
+        .sendMessage({
+          type: 'BG_GET_AGY_MODELS',
+          bridgeUrl,
+          refresh: forceRefresh
+        })
+        .catch(() => null);
+
+      // Direct loopback fallback if service worker is stale before Reload
+      if (!res) {
+        const cleanUrl = globalThis.EldiruAiClient.normalizeBridgeUrl(bridgeUrl);
+        const direct = await fetch(`${cleanUrl}/models${forceRefresh ? '?refresh=1' : ''}`).catch(() => null);
+        const data = direct ? await direct.json().catch(() => null) : null;
+        if (direct?.ok && data?.ok && Array.isArray(data.models)) {
+          res = { ok: true, models: data.models };
+        }
+      }
+
+      if (res?.ok && Array.isArray(res.models) && res.models.length > 0) {
+        cachedAgyAccountModels = res.models;
+        await chrome.storage.local.set({ eldiruAgyAccountModels: res.models }).catch(() => {});
+        renderAgyModelSelect(res.models, aiConfig?.agyModel || els.inputAgyModel.value);
+        if (forceRefresh) {
+          els.aiTestFeedback.textContent = `${res.models.length} model akun AGY CLI berhasil dimuat.`;
+          els.aiTestFeedback.className = 'feedback-bar feedback-info';
+        }
+      } else if (forceRefresh) {
+        els.aiTestFeedback.textContent =
+          res?.error || 'Aktifkan Bridge AGY CLI terlebih dahulu untuk memuat daftar model akun.';
+        els.aiTestFeedback.className = 'feedback-bar feedback-warn';
+      }
+    } catch (err) {
+      if (forceRefresh) {
+        els.aiTestFeedback.textContent = err?.message || 'Gagal memuat model akun AGY CLI.';
+        els.aiTestFeedback.className = 'feedback-bar feedback-error';
+      }
+    } finally {
+      isLoadingAgyModels = false;
+      els.btnRefreshAgyModels.disabled = false;
+      els.btnRefreshAgyModels.textContent = '↻';
+    }
+  }
+
   async function refreshAgyBridgeStatus() {
     if (isBridgeBusy) return;
     renderBridgeUi('busy', 'Bridge: Mengecek...');
@@ -211,6 +298,7 @@
       });
       if (res?.ok && res.running) {
         renderBridgeUi('on', 'Bridge: Aktif');
+        syncAgyAccountModels(false);
       } else {
         renderBridgeUi('off', 'Bridge: Mati');
       }
@@ -238,7 +326,11 @@
 
       if (res?.ok) {
         if (Array.isArray(res.models) && res.models.length > 0) {
-          populateDatalist(els.agyModelOptions, res.models);
+          cachedAgyAccountModels = res.models;
+          chrome.storage.local.set({ eldiruAgyAccountModels: res.models }).catch(() => {});
+          renderAgyModelSelect(res.models, aiConfig?.agyModel);
+        } else if (res.running) {
+          syncAgyAccountModels(false);
         }
         renderBridgeUi(res.running ? 'on' : 'off');
         els.aiTestFeedback.textContent = res.message || (res.running ? 'Bridge aktif.' : 'Bridge dimatikan.');
@@ -336,7 +428,7 @@
     els.optGeminiIncludeImages.checked = aiConfig.geminiIncludeImages;
 
     els.inputAgyBridgeUrl.value = aiConfig.agyBridgeUrl;
-    els.inputAgyModel.value = aiConfig.agyModel;
+    renderAgyModelSelect(cachedAgyAccountModels, aiConfig.agyModel);
 
     els.optAutoFillAfterSolve.checked = aiConfig.autoFillAfterSolve;
     updateAiActionButtons();
@@ -1230,8 +1322,12 @@
         'eldiruInputDraft',
         'eldiruActivePopupTab',
         'eldiruAiConfig',
-        'eldiruAiContext'
+        'eldiruAiContext',
+        'eldiruAgyAccountModels'
       ]);
+      if (Array.isArray(stored?.eldiruAgyAccountModels) && stored.eldiruAgyAccountModels.length > 0) {
+        cachedAgyAccountModels = stored.eldiruAgyAccountModels;
+      }
       const prefs = stored?.eldiruPopupPrefs;
       if (prefs) {
         if (typeof prefs.downloadSs === 'boolean') {
@@ -1365,7 +1461,9 @@
           if (cfg.provider === 'gemini_api') {
             populateDatalist(els.geminiModelOptions, res.models);
           } else if (cfg.provider === 'agy_cli') {
-            populateDatalist(els.agyModelOptions, res.models);
+            cachedAgyAccountModels = res.models;
+            chrome.storage.local.set({ eldiruAgyAccountModels: res.models }).catch(() => {});
+            renderAgyModelSelect(res.models, cfg.agyModel);
           }
         }
         els.aiTestFeedback.textContent = res.message || 'Koneksi AI berhasil.';
@@ -1459,7 +1557,7 @@
 
   async function init() {
     populateDatalist(els.geminiModelOptions, globalThis.EldiruAiClient.DEFAULT_GEMINI_MODELS);
-    populateDatalist(els.agyModelOptions, globalThis.EldiruAiClient.DEFAULT_AGY_MODELS);
+    renderAgyModelSelect([], '');
 
     await loadPreferences();
     refreshParsedInputPreview();
@@ -1576,6 +1674,7 @@
     });
 
     els.btnToggleAgyBridge.addEventListener('click', toggleAgyBridge);
+    els.btnRefreshAgyModels.addEventListener('click', () => syncAgyAccountModels(true));
     els.inputAgyBridgeUrl.addEventListener('change', () => {
       persistAiConfig().then(() => refreshAgyBridgeStatus());
     });

@@ -349,14 +349,19 @@
                 >
               </div>
               <div class="field-group">
-                <label for="inputAgyModel">Model AGY CLI</label>
-                <input
-                  type="text"
-                  id="inputAgyModel"
-                  list="agyModelOptions"
-                  placeholder="gemini-4-hydrogen-low"
-                >
-                <datalist id="agyModelOptions"></datalist>
+                <label for="inputAgyModel">Model AGY CLI (Sesuai Akun)</label>
+                <div class="input-inline">
+                  <select id="inputAgyModel" aria-label="Pilih model AGY CLI"></select>
+                  <button
+                    type="button"
+                    id="btnRefreshAgyModels"
+                    class="btn-outline-sm btn-icon-refresh"
+                    title="Muat ulang daftar model dari akun AGY"
+                    aria-label="Muat ulang daftar model AGY"
+                  >
+                    &#8635;
+                  </button>
+                </div>
               </div>
             </div>
 
