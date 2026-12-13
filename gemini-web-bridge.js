@@ -7,10 +7,19 @@
 (function () {
   'use strict';
 
-  if (globalThis.__QWEAZ_GEMINI_WEB_BRIDGE__) {
+  const BRIDGE_VERSION = 2;
+  if (globalThis.__QWEAZ_GEMINI_WEB_BRIDGE_VERSION__ === BRIDGE_VERSION) {
     return;
   }
+  if (typeof globalThis.__QWEAZ_GEMINI_WEB_BRIDGE_LISTENER__ === 'function') {
+    try {
+      chrome.runtime.onMessage.removeListener(globalThis.__QWEAZ_GEMINI_WEB_BRIDGE_LISTENER__);
+    } catch (_) {
+      // ignore
+    }
+  }
   globalThis.__QWEAZ_GEMINI_WEB_BRIDGE__ = true;
+  globalThis.__QWEAZ_GEMINI_WEB_BRIDGE_VERSION__ = BRIDGE_VERSION;
 
   let activeRunId = null;
   let abortRequested = false;
@@ -83,14 +92,62 @@
     if (el.offsetParent !== null) return true;
     const rect = el.getBoundingClientRect?.();
     if (rect && rect.width > 0 && rect.height > 0) return true;
-    // In minimized/occluded windows Chromium may report zero layout rects; fall back to computed style
-    if (document.hidden && typeof window.getComputedStyle === 'function') {
+    // In minimized/background/unfocused tabs Chromium throttles layout rects; fall back to computed style
+    if ((document.hidden || !document.hasFocus?.()) && typeof window.getComputedStyle === 'function') {
       const style = window.getComputedStyle(el);
-      if (style && style.display !== 'none' && style.visibility !== 'hidden') {
+      if (style && style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0') {
         return true;
       }
     }
     return false;
+  }
+
+  function clickButtonReliably(btn) {
+    if (!btn) return false;
+    try {
+      btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+      btn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+    } catch (_) {
+      // Ignore PointerEvent fallback errors
+    }
+    try {
+      btn.click();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function triggerEnterOnEditor(editor) {
+    if (!editor) return;
+    const opts = {
+      key: 'Enter',
+      code: 'Enter',
+      keyCode: 13,
+      which: 13,
+      bubbles: true,
+      cancelable: true
+    };
+    editor.dispatchEvent(new KeyboardEvent('keydown', opts));
+    editor.dispatchEvent(new KeyboardEvent('keypress', opts));
+    editor.dispatchEvent(new KeyboardEvent('keyup', opts));
+  }
+
+  function syncEditorValueEvents(editor, promptText) {
+    if (!editor) return;
+    editor.dispatchEvent(
+      new InputEvent('input', {
+        bubbles: true,
+        cancelable: true,
+        inputType: 'insertText',
+        data: promptText
+      })
+    );
+    editor.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
+    editor.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+    editor.dispatchEvent(new Event('keyup', { bubbles: true, cancelable: true }));
   }
 
   function getEditor() {
@@ -535,29 +592,60 @@
       }
     }
 
-    await sleep(450);
+    await sleep(500);
+    // Extra sync pulse so Angular/Quill updates send-button state even in background/minimized tabs
+    syncEditorValueEvents(editor, promptText);
+    await sleep(250);
 
     let sendBtn = null;
-    for (let i = 0; i < 12; i += 1) {
+    for (let i = 0; i < 24; i += 1) {
+      if (abortRequested) throw new Error('Proses Gemini Web dibatalkan.');
       sendBtn = getSendButton();
       if (sendBtn) break;
-      await sleep(200);
+      if (i === 5 || i === 12) {
+        syncEditorValueEvents(editor, promptText);
+      }
+      await sleep(250);
     }
 
     if (sendBtn) {
-      sendBtn.click();
+      clickButtonReliably(sendBtn);
     } else {
-      editor.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Enter',
-          code: 'Enter',
-          keyCode: 13,
-          which: 13,
-          bubbles: true,
-          cancelable: true
-        })
-      );
+      triggerEnterOnEditor(editor);
     }
+  }
+
+  function waitForDomOrTimeout(targetNode, ms = 250) {
+    return new Promise((resolve) => {
+      let done = false;
+      let observer = null;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (observer) {
+          try {
+            observer.disconnect();
+          } catch (_) {
+            // ignore
+          }
+        }
+        resolve();
+      };
+      const timer = setTimeout(finish, ms);
+      if (targetNode && typeof MutationObserver === 'function') {
+        try {
+          observer = new MutationObserver(finish);
+          observer.observe(targetNode, {
+            childList: true,
+            subtree: true,
+            characterData: true
+          });
+        } catch (_) {
+          // fall back to timer only
+        }
+      }
+    });
   }
 
   function sendProgress(solveId, statusText) {
@@ -593,9 +681,10 @@
       const totalStart = Date.now();
       let targetEl = null;
       let lastActiveTime = Date.now();
-      let retryClicked = false;
+      let retryCount = 0;
+      let lastRetryAt = Date.now();
 
-      // Phase 1: Wait for a new model-response node to appear
+      // Phase 1: Wait for a new model-response node to appear (retry send cleanly if background tab deferred click)
       while (Date.now() - totalStart < timeoutMs) {
         if (abortRequested) throw new Error('Proses Gemini Web dibatalkan.');
 
@@ -610,18 +699,24 @@
           lastActiveTime = Date.now();
           showBadge('Qweaz: Gemini Web sedang berpikir...', '#7c3aed');
           sendProgress(solveId, 'Gemini Web sedang berpikir...');
-        } else if (!retryClicked && Date.now() - totalStart > 3500) {
+        } else if (retryCount < 6 && Date.now() - lastRetryAt > 2800) {
+          retryCount += 1;
+          lastRetryAt = Date.now();
+          const edNow = getEditor();
           const retryBtn = getSendButton();
           if (retryBtn) {
-            retryClicked = true;
-            retryBtn.click();
+            clickButtonReliably(retryBtn);
+            sendProgress(solveId, `Mengirim ulang ke Gemini Web (percobaan ${retryCount + 1})...`);
+          } else if (edNow && (edNow.textContent || edNow.value || '').trim().length > 0) {
+            syncEditorValueEvents(edNow, prompt);
+            triggerEnterOnEditor(edNow);
           }
         }
 
         if (!generating && Date.now() - lastActiveTime > 60000) {
           break;
         }
-        await sleep(220);
+        await waitForDomOrTimeout(document.body, 250);
       }
 
       if (!targetEl) {
@@ -682,7 +777,7 @@
           }
         }
 
-        await sleep(200);
+        await waitForDomOrTimeout(targetEl || document.body, 250);
       }
 
       // Final short settle to ensure last DOM code-block flush completes
@@ -720,7 +815,7 @@
     }
   }
 
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  const onGeminiRuntimeMessage = (message, _sender, sendResponse) => {
     if (!message || !message.type) return false;
 
     if (message.type === 'QWEAZ_GEMINI_WEB_PING') {
@@ -753,5 +848,8 @@
     }
 
     return false;
-  });
+  };
+
+  globalThis.__QWEAZ_GEMINI_WEB_BRIDGE_LISTENER__ = onGeminiRuntimeMessage;
+  chrome.runtime.onMessage.addListener(onGeminiRuntimeMessage);
 })();

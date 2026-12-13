@@ -248,6 +248,7 @@ async function createMinimizedGeminiPopup(targetUrl) {
   }
 
   await waitForTabComplete(tab.id, 25000);
+  await chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => {});
   await sleep(900);
   if (win?.id !== undefined) {
     await chrome.windows.update(win.id, { state: 'minimized' }).catch(() => {});
@@ -331,6 +332,8 @@ async function ensureGeminiWebTab(config, sourceTabId = null) {
       await chrome.tabs.update(tab.id, { active: true });
     }
   }
+
+  await chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => {});
 
   await chrome.scripting.executeScript({
     target: { tabId: tab.id },
