@@ -19,6 +19,12 @@
 
   <img src="docs/screenshots/hero_showcase.png" alt="Eldiru Qweaz Hero Showcase" width="100%"/>
 
+  <p>
+    <a href="#panduan-instalasi"><b>🚀 Panduan Instalasi Lengkap (Download ZIP → Chrome / Edge)</b></a> &nbsp;•&nbsp;
+    <a href="#penggunaan-pertama-kali"><b>⚡ Cara Pakai Pertama Kali</b></a> &nbsp;•&nbsp;
+    <a href="#cara-pasang-agy-cli"><b>🛠️ Setup AGY CLI (Opsional)</b></a>
+  </p>
+
 </div>
 
 ---
@@ -160,17 +166,159 @@ eldiru-qweaz-ai/
 │   ├── logo-eldiru.svg               # Master vektor logo Eldiru Royal Cobalt
 │   └── icon16.png / icon48.png / icon128.png # Ikon ekstensi tajam multi-resolusi
 ├── docs/
-│   └── screenshots/                  # Hero showcase + 6 tangkapan layar antarmuka Retina
+│   └── screenshots/                  # Hero showcase, galeri UI & gambar langkah instalasi Chrome/Edge
 └── tests/
     └── test-parser.mjs               # 16 unit test (parser, auto-fill, Eldiru course picker + guards, AI client, DOM ID)
 ```
 
 ---
 
-## ⚡ Quick Start, Instalasi & Pengujian
+<a id="panduan-instalasi"></a>
+## 🚀 Panduan Lengkap Instalasi (Download ZIP GitHub → Chrome & Edge)
+
+Ikuti panduan langkah demi langkah berikut untuk memasang **Eldiru Qweaz** langsung dari GitHub di **Google Chrome** maupun **Microsoft Edge** (*juga kompatibel dengan Brave/Chromium desktop lainnya*), **tanpa perlu menginstal Git, Node.js, atau aplikasi tambahan**.
+
+> **Ringkasan Alur:** Unduh ZIP dari GitHub &rarr; Ekstrak folder berisi `manifest.json` &rarr; Aktifkan **Developer mode** &rarr; **Load unpacked** &rarr; **Pin ikon** ke toolbar &rarr; Login Gemini Web &amp; jalankan di Eldiru.
+
+### Prasyarat
+- Browser desktop **Google Chrome**, **Microsoft Edge**, atau **Brave**.
+- Akun Google yang sudah login di [gemini.google.com](https://gemini.google.com) *(jika memakai mode bawaan **Gemini Web** — 100% gratis tanpa API key)*.
+
+---
+
+### Langkah 1 — Unduh File ZIP dari GitHub
+
+1. Buka halaman repositori resmi: **[https://github.com/iqsanazhr/eldiru-qweaz-ai](https://github.com/iqsanazhr/eldiru-qweaz-ai)**
+2. Klik tombol hijau **`<> Code`** di bagian kanan atas daftar file.
+3. Pada menu yang muncul, pilih tab **Local** lalu klik **`Download ZIP`**.
+4. Tunggu hingga berkas **`eldiru-qweaz-ai-main.zip`** selesai diunduh (tersimpan otomatis di folder **Downloads**).
+
+<div align="center">
+  <img src="docs/screenshots/install-1-github-zip.jpg" alt="Langkah 1 - Klik Code lalu Download ZIP di GitHub" width="88%"/>
+</div>
+
+---
+
+### Langkah 2 — Ekstrak File ZIP ke Folder Permanen
+
+1. Buka **File Explorer** → masuk ke folder **Downloads** → temukan **`eldiru-qweaz-ai-main.zip`**.
+2. Klik kanan file ZIP tersebut → pilih **`Extract All...`** (atau gunakan *Extract Here* pada WinRAR / 7-Zip).
+3. *(Disarankan)* Pindahkan folder hasil ekstrak ke lokasi permanen agar tidak terhapus saat Anda membersihkan folder Downloads, misalnya ke `Documents\Extensions\eldiru-qweaz-ai-main`.
+   > **Jangan hapus folder ini setelah dipasang!** Chrome/Edge memuat ekstensi *unpacked* secara langsung dari folder tersebut.
+
+> **Penting — Hindari Kesalahan Folder Ganda (*Nested Folder*):**
+> Windows atau WinRAR sering membuat dua lapis folder bernama sama setelah mengekstrak (contoh: `eldiru-qweaz-ai-main\eldiru-qweaz-ai-main\` atau `qweaz-main\qweaz-main\`).
+> Pastikan Anda mengecek hingga folder terdalam yang **langsung berisi file `manifest.json`**, `popup.html`, serta folder `icons/`, `lib/`, `bridge/`, dan `docs/`. Jika salah memilih folder terluar, browser akan menolak instalasi dengan error `Manifest file is missing or unreadable`.
+
+---
+
+### Langkah 3 — Buka Halaman Ekstensi & Aktifkan Developer Mode
+
+Pilih browser yang Anda gunakan di bawah ini:
+
+<table>
+  <tr>
+    <th width="50%">🌐 Google Chrome (atau Brave)</th>
+    <th width="50%">🌊 Microsoft Edge</th>
+  </tr>
+  <tr>
+    <td valign="top">
+      <ol>
+        <li>Buka tab baru, ketik <code><b>chrome://extensions</b></code> di address bar, lalu tekan <b>Enter</b>.<br/><sub><i>Alternatif: klik menu titik tiga <code>⋮</code> (kanan atas) &rarr; Extensions &rarr; Manage Extensions.</i></sub></li>
+        <li>Di pojok <b>kanan atas</b>, geser sakelar <b>Developer mode</b> (<i>Mode pengembang</i>) ke posisi <b>ON</b> (biru).</li>
+        <li>Tiga tombol baru akan muncul di kiri atas: <b><code>Load unpacked</code></b>, <code>Pack extension</code>, dan <code>Update</code>.</li>
+      </ol>
+    </td>
+    <td valign="top">
+      <ol>
+        <li>Buka tab baru, ketik <code><b>edge://extensions</b></code> di address bar, lalu tekan <b>Enter</b>.<br/><sub><i>Alternatif: klik menu titik tiga <code>⋯</code> (kanan atas) &rarr; Extensions &rarr; Manage extensions.</i></sub></li>
+        <li>Di panel menu <b>sebelah kiri</b> (atau bagian atas jika jendela kecil), aktifkan sakelar <b>Developer mode</b> (<i>Mode pengembang</i>).</li>
+        <li>Tombol <b><code>Load unpacked</code></b> (<i>Muat yang belum dibuka</i>) akan muncul di bagian atas daftar ekstensi.</li>
+      </ol>
+    </td>
+  </tr>
+</table>
+
+<div align="center">
+  <img src="docs/screenshots/install-2-extensions-devmode.jpg" alt="Langkah 3 - Aktifkan Developer mode dan tombol Load unpacked di chrome://extensions" width="88%"/>
+</div>
+
+---
+
+### Langkah 4 — Muat Folder Ekstensi (`Load unpacked`)
+
+1. Klik tombol **`Load unpacked`** (*Muat yang belum dibuka*).
+2. Pada jendela dialog **Select the extension directory**, cari dan buka folder hasil ekstrak dari **Langkah 2**.
+3. Pastikan Anda **berada di dalam folder yang berisi `manifest.json`** (terlihat folder `bridge`, `docs`, `icons`, `lib`, `tests`, serta file `manifest.json` dan `popup.html`) — perhatikan breadcrumb path, jangan klik masuk ke folder `icons/` atau `lib/`.
+4. Klik tombol **`Select Folder`**.
+
+<div align="center">
+  <img src="docs/screenshots/install-3-select-folder.jpg" alt="Langkah 4 - Pilih folder terdalam ekstensi lalu klik Select Folder" width="88%"/>
+</div>
+
+---
+
+### Langkah 5 — Pin Ikon Ekstensi ke Toolbar & Verifikasi Popup
+
+1. Setelah dimuat, kartu **`Eldiru Qweaz — AI Quiz Assistant`** (`v1.2.0`) akan langsung muncul di daftar ekstensi dan berstatus aktif (sakelar biru menyala).
+2. Sematkan (*Pin*) ikon ekstensi agar selalu mudah diakses dari toolbar kanan atas:
+   - **Di Google Chrome:** klik ikon *puzzle* (**Extensions**) di samping address bar → klik ikon **Pin (📌)** tepat di sebelah **Eldiru Qweaz — AI Quiz Assistant**.
+   - **Di Microsoft Edge:** klik ikon *puzzle* (**Extensions**) di kanan atas toolbar → klik ikon **mata (*Show in toolbar*)** di sebelah **Eldiru Qweaz — AI Quiz Assistant**.
+3. Klik ikon **`E`** berwarna biru Eldiru di toolbar. Jika popup **Eldiru Qweaz** terbuka dengan tab **Ambil**, **Input**, dan **AI**, berarti **instalasi sudah selesai 100%!**
+
+<div align="center">
+  <img src="docs/screenshots/install-4-pinned-popup.jpg" alt="Langkah 5 - Eldiru Qweaz terpasang, di-pin ke toolbar, dan popup siap digunakan" width="88%"/>
+</div>
+
+---
+
+<a id="penggunaan-pertama-kali"></a>
+### Langkah 6 — Setup Pertama Kali & Cara Memulai di Eldiru
+
+1. **Siapkan Provider AI (Bawaan: Gemini Web):**
+   - Buka tab baru menuju **[gemini.google.com](https://gemini.google.com)** dan pastikan Anda **sudah login** dengan akun Google Anda.
+   - Secara bawaan, Eldiru Qweaz langsung memakai **Gemini Web** (*Tab Sama*, tanpa perlu API key ataupun terminal).
+   - *(Opsional)* Jika ingin memakai **Gemini API Key** atau **AGY CLI**, klik tab **AI** pada popup ekstensi untuk memasukkan API key atau menyalakan bridge lokal.
+2. **Buka Kuis di Eldiru:**
+   - Masuk ke portal **Eldiru Unsoed** di browser yang sama, lalu buka halaman pengerjaan kuis (**`attempt.php`**), ulasan (**`review.php`**), atau ringkasan (**`summary.php`**).
+3. **(Opsional) Pasang Konteks Materi Kuliah (`+ Konteks`):**
+   - Klik **`+ Konteks`** di tab **Ambil** (atau masuk ke tab **AI** → panel **+ Konteks Materi Course**).
+   - Klik **`Ambil dari Eldiru`** untuk mencentang langsung file PDF / PPTX / DOCX dari pertemuan course yang sedang dibuka, atau klik **`+ Upload File`** dari komputer Anda.
+4. **Jalankan 1-Klik (`Mode Simple`):**
+   - Buka popup **Eldiru Qweaz** → tab **Ambil** → klik tombol **`Mulai Mode Simple`**.
+   - Ekstensi otomatis memindai seluruh soal lintas halaman, meminta jawaban terstruktur ke AI, lalu mengisikannya ke pilihan/isian kuis (*ekstensi selalu berhenti aman sebelum tombol **Finish attempt** agar Anda dapat memeriksa ulang seluruh jawaban*).
+
+---
+
+### 🔄 Cara Memperbarui Versi & Mengatasi Masalah Umum
+
+<details>
+<summary><b>Pembaruan Versi Ekstensi &amp; Troubleshooting Instalasi (Klik untuk membuka)</b></summary>
+<br/>
+
+#### Cara Update ke Versi Terbaru
+1. Unduh ZIP terbaru dari GitHub (**Langkah 1**), lalu ekstrak dan **timpa (*Replace*)** seluruh isi folder ekstensi yang sudah Anda pasang sebelumnya.
+2. Buka **`chrome://extensions`** atau **`edge://extensions`**.
+3. Klik ikon **Reload (`↻`)** di kartu **Eldiru Qweaz — AI Quiz Assistant**.
+
+#### Masalah Umum & Solusinya
+| Gejala / Error | Penyebab | Solusi Cepat |
+| :--- | :--- | :--- |
+| **`Manifest file is missing or unreadable`** | Memilih folder pembungkus luar saat *Load unpacked* | Buka 1 folder lagi ke dalam (folder yang langsung menampilkan file `manifest.json`), lalu klik **Select Folder**. |
+| Ekstensi hilang atau rusak setelah browser dibuka ulang | Folder hasil ekstrak di *Downloads* dipindahkan atau terhapus | Jangan hapus folder sumber ekstensi. Ekstrak ulang ke lokasi permanen (mis. `Documents\Extensions\`) dan ulangi **Load unpacked**. |
+| Tombol **`Mulai Mode Simple`** nonaktif (*disabled*) | Tab aktif bukan halaman kuis Eldiru | Pastikan Anda sedang membuka halaman kuis Eldiru (`attempt.php`, `review.php`, atau `summary.php`), lalu klik ikon ekstensi kembali. |
+| **Gemini Web** tidak memproses / gagal kirim | Belum login di `gemini.google.com` atau beda profil browser | Login di `https://gemini.google.com/app` pada profil Chrome/Edge yang sama, lalu klik tab **AI &rarr; Tes Koneksi**. |
+
+</details>
+
+<details>
+<summary><b>👨‍💻 Quick Start Developer (Git Clone &amp; Unit Test Node.js)</b></summary>
+<br/>
+
+Untuk pengembang yang ingin mengkloning repositori lewat Git atau menjalankan unit test parser secara lokal:
 
 ```bash
-# 1. Kloning repositori (atau unduh ZIP via tombol Code -> Download ZIP)
+# 1. Kloning repositori
 git clone https://github.com/iqsanazhr/eldiru-qweaz-ai.git
 cd eldiru-qweaz-ai
 
@@ -182,14 +330,13 @@ node --test tests/test-parser.mjs
 bridge\install-native-host.cmd
 ```
 
-### Memasang Ekstensi di Browser (Load Unpacked)
+Muat folder hasil clone di `chrome://extensions` / `edge://extensions` memakai tombol **Load unpacked**. Jika menarik pembaruan baru (`git pull`), klik ikon **Reload (`↻`)** pada kartu ekstensi.
 
-1. Buka halaman ekstensi browser Anda: **`edge://extensions`** (Microsoft Edge), **`chrome://extensions`** (Google Chrome), atau **`brave://extensions`** (Brave).
-2. Aktifkan sakelar **Developer mode** (*Mode pengembang*).
-3. Klik **Load unpacked** (*Muat yang belum dibuka*) lalu pilih folder `eldiru-qweaz-ai` yang berisi `manifest.json`.
-4. Pin ikon **Eldiru Qweaz** di toolbar browser, buka halaman kuis Eldiru (`attempt.php` / `review.php` / `summary.php`), lalu klik **Mulai Mode Simple** atau sesuaikan provider di tab **AI**.
+</details>
 
 ---
+
+<a id="cara-pasang-agy-cli"></a>
 
 ## 🛠️ Cara Pasang & Aktivasi AGY CLI (Opsional)
 
